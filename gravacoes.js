@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const clientId = '1085435801954-u0dkeqim6tvfvl1uaoi7p7rmag3ite6k.apps.googleusercontent.com';
-  const owner = '747ad28b5a8fccb568d4ea7e2005d7f13ccc5b31fdaa1ff7bef7bba4c075e815';
+  const owner = 'f1f72f15e784fd203f7b1c8812b9c7bcd408cf1964f03f1993d03b16c255e174';
   const el = id => document.getElementById(id);
   const status = text => { el('status').textContent = text; };
   const zone = { timeZone: 'America/Sao_Paulo' };
@@ -34,7 +34,7 @@
     clearTimeout(refreshTimer);
     token = null;
     clearPlayer();
-    camera.value = 'sala';
+    camera.replaceChildren();
     el('archive').hidden = el('exit').hidden = true;
     el('gate').hidden = false;
     el('login').disabled = el('switch').disabled = !client;
@@ -107,6 +107,29 @@
     el('times').querySelector('[aria-current]')?.removeAttribute('aria-current');
     button.setAttribute('aria-current', 'true');
   }
+  const validCamera = id => /^[a-z][a-z0-9_-]{0,31}$/.test(id);
+  async function loadCameras(signal) {
+    const params = {
+      q: "trashed = false and 'me' in owners and mimeType = 'application/vnd.google-apps.folder' and appProperties has { key='sentinela_kind' and value='camera' }",
+      fields: 'nextPageToken,files(name,appProperties,ownedByMe,shared)', pageSize: '1000'
+    };
+    const names = new Map();
+    do {
+      const result = await drive('files', params, signal);
+      if (signal.aborted) return;
+      for (const folder of result.files || []) {
+        const id = folder.appProperties?.sentinela_camera;
+        if (id && validCamera(id) && folder.ownedByMe && !folder.shared && folder.name) names.set(id,folder.name);
+      }
+      params.pageToken = result.nextPageToken;
+    } while (params.pageToken);
+    // Older installations indexed these cameras without tagged folders.
+    if (!names.has('sala')) names.set('sala','Sala');
+    if (!names.has('camera2')) names.set('camera2','Câmera 2');
+    const sorted = [...names].sort((a,b) => a[1].localeCompare(b[1],'pt-BR'));
+    camera.replaceChildren(...sorted.map(([id,name]) => new Option(name,id)));
+    camera.value = 'sala';
+  }
   async function loadDay(reset = false) {
     if (el('archive').hidden) return;
     clearTimeout(refreshTimer);
@@ -117,11 +140,10 @@
     const { signal } = request;
     const date = day.value;
     const id = camera.value;
-    if (id !== 'sala' && id !== 'camera2') return status('Escolha uma câmera.');
+    if (!validCamera(id)) return status('Escolha uma câmera.');
     const name = camera.selectedOptions[0].textContent;
     const main = id === 'sala';
-    // The original recorder indexes Sala by day. Additional cameras use a source
-    // identifier and their own UTC start field, with no camera_day property.
+    // Older secondary recordings only have the source index.
     const filter = main ? "key='camera_day' and value='" + date + "'" :
       "key='source_camera' and value='" + id + "'";
     if (!selected) status('Consultando o Drive · ' + name + '…');
@@ -189,6 +211,8 @@
       // The UI check selects the recorder account. Drive enforces access to every file.
       if (Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('') !== owner)
         return logout('Acesso reservado à conta do proprietário.');
+      await loadCameras(signal);
+      if (signal.aborted) return;
       el('gate').hidden = true;
       el('exit').hidden = el('archive').hidden = false;
       await loadDay();
