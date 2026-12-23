@@ -7,7 +7,9 @@
   const zone = { timeZone: 'America/Sao_Paulo' };
   const hour = new Intl.DateTimeFormat('pt-BR', { ...zone, hour: '2-digit', minute: '2-digit' });
   const day = el('day');
-  day.value = new Intl.DateTimeFormat('sv-SE', zone).format(new Date());
+  const camera = el('camera');
+  const localDate = new Intl.DateTimeFormat('sv-SE', zone);
+  day.value = localDate.format(new Date());
   let token, client, expiry, request, refreshTimer;
   let mediaRequest, selected, timer;
   const frame = el('video');
@@ -22,6 +24,7 @@
     selected = null;
     stopMedia();
     el('screen').hidden = true;
+    el('info').textContent = '';
     el('open').removeAttribute('href');
     el('times').replaceChildren();
   }
@@ -31,6 +34,7 @@
     clearTimeout(refreshTimer);
     token = null;
     clearPlayer();
+    camera.value = 'sala';
     el('archive').hidden = el('exit').hidden = true;
     el('gate').hidden = false;
     el('login').disabled = el('switch').disabled = !client;
@@ -111,9 +115,18 @@
     if (!token || !/^\d{4}-\d\d-\d\d$/.test(day.value)) return status('Escolha uma data.');
     request = new AbortController();
     const { signal } = request;
-    if (!selected) status('Consultando o Drive…');
+    const date = day.value;
+    const id = camera.value;
+    if (id !== 'sala' && id !== 'camera2') return status('Escolha uma câmera.');
+    const name = camera.selectedOptions[0].textContent;
+    const main = id === 'sala';
+    // The original recorder indexes Sala by day. Additional cameras use a source
+    // identifier and their own UTC start field, with no camera_day property.
+    const filter = main ? "key='camera_day' and value='" + date + "'" :
+      "key='source_camera' and value='" + id + "'";
+    if (!selected) status('Consultando o Drive · ' + name + '…');
     const params = {
-      q: "trashed = false and 'me' in owners and appProperties has { key='camera_day' and value='" + day.value + "' }",
+      q: "trashed = false and 'me' in owners and appProperties has { " + filter + " }",
       fields: 'nextPageToken,files(id,appProperties,ownedByMe,shared,size,videoMediaMetadata(durationMillis))', pageSize: '1000'
     };
     try {
@@ -124,14 +137,17 @@
         for (const f of result.files || []) {
           const props = f.appProperties;
           if (!f.ownedByMe || f.shared || props?.camera_version !== '2' || !/^[\w-]+$/.test(f.id)) continue;
-          const start = Date.parse(props.camera_bundle_start), end = Date.parse(props.camera_bundle_end);
+          if ((props.source_camera ?? 'sala') !== id) continue;
+          const start = Date.parse(main ? props.camera_bundle_start : props['bundle_' + id]);
+          const end = Date.parse(props.camera_bundle_end);
+          if (!Number.isFinite(start) || localDate.format(start) !== date) continue;
           if (end > start) files.push({ id: f.id, start, end, size: Number(f.size), processed: Number(f.videoMediaMetadata?.durationMillis) > 0 });
         }
         params.pageToken = result.nextPageToken;
       } while (params.pageToken);
       if (!files.length) {
         clearPlayer();
-        return status('Nenhuma gravação privada encontrada nesta data.');
+        return status(name + ' · Nenhuma gravação privada nesta data.');
       }
       files.sort((a,b) => b.start - a.start);
       const list = el('times');
@@ -150,7 +166,7 @@
       el('screen').hidden = false;
       // Never restart the player or switch modes while this file is still available.
       if (!files.some(file => file.id === selected?.id)) list.firstChild.click();
-      status(files.length === 1 ? '1 gravação' : files.length + ' gravações');
+      status(name + ' · ' + (files.length === 1 ? '1 gravação' : files.length + ' gravações'));
     } catch (e) {
       if (signal.aborted) return;
       if (e.message === '401') logout('Sessão expirada. Entre novamente.');
@@ -183,6 +199,7 @@
   el('exit').onclick = () => logout('Você saiu do Sentinela.');
   window.addEventListener('pagehide', () => logout(''));
   el('refresh').onclick = () => loadDay();
+  camera.onchange = () => loadDay(true);
   day.onchange = () => loadDay(true);
   if (!clientId) return status('A integração com o Google aguarda configuração.');
   const script = document.createElement('script');
