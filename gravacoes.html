@@ -4,8 +4,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin">
 <title>Gravações | Sentinela</title>
-<link rel="stylesheet" href="site.css">
-<script defer src="gravacoes.js"></script>
+<link rel="stylesheet" href="site.css?v=2">
+<script defer src="gravacoes.js?v=2"></script>
 <header class="bar"><a href="index.html">Sentinela</a><a href="privacidade.html">Política de privacidade</a></header>
 <main class="library">
 <div class="bar"><h1>Gravações</h1><button id="exit" hidden>Sair do Sentinela</button></div>
@@ -17,9 +17,12 @@
 <div id="archive" hidden>
 <div class="filters"><label>Data <input type="date" id="day"></label><button id="refresh">Atualizar</button><span>Horário de Brasília</span></div>
 <div class="screen" hidden id="screen">
-<div><iframe id="video" title="Gravação no Google Drive" allowfullscreen allow="fullscreen"></iframe>
+<div class="watch">
+<div class="modes"><button id="original">Arquivo original</button><button id="preview">Prévia do Drive</button></div>
+<p id="info" role="status"></p>
+<iframe id="video" title="Reprodução da gravação" allowfullscreen allow="fullscreen"></iframe>
 <a id="open" target="_blank" rel="noopener noreferrer">Abrir no Google Drive ↗</a>
-<p>Se a prévia não abrir, confira a conta ativa no Drive ou abra o vídeo pelo link acima. Vídeos recentes podem estar em processamento.</p></div>
+<p>Se o Drive ainda estiver processando o vídeo, escolha <strong>Arquivo original</strong>. Essa opção transfere o bloco completo para o navegador.</p></div>
 <nav aria-label="Escolher horário" id="times"></nav>
 </div>
 </div>

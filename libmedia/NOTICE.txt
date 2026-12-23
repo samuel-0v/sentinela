@@ -1,0 +1,9 @@
+libmedia AVPlayer v1.4.0, Copyright (C) 2024-present Gaoxing Zhao.
+LGPL-3.0-or-later. See COPYING.LGPLv3 and COPYING.
+Unmodified dist/umd files from @libmedia/avplayer@1.4.0 and WebAssembly
+modules from dist/{decode/hevc,decode/aac,resample/resample,stretchpitch/stretchpitch}.wasm.
+Source, dependencies, build instructions and corresponding release:
+https://github.com/zhaohappy/libmedia/tree/v1.4.0
+https://github.com/zhaohappy/libmedia/archive/refs/tags/v1.4.0.tar.gz
+https://registry.npmjs.org/@libmedia/avplayer/-/avplayer-1.4.0.tgz
+The library can be replaced by serving compatible files in this directory.

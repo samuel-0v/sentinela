@@ -29,3 +29,10 @@ iframe{border:0;width:100%;aspect-ratio:16/9;border-radius:14px;background:#1329
 #times button:hover{background:#cee6ff}
 #times [aria-current=true]{box-shadow:inset 4px 0 #204da2;background:#cee6ff}
 @media(max-width:760px){.screen:not([hidden]){grid-template-columns:1fr}#times{max-height:280px}.filters{gap:.5rem}input{padding:.5em}}
+.watch{min-width:0}
+.modes{display:flex;gap:6px;margin-bottom:12px}
+.modes button{padding:.5em .8em;font-size:16px}
+.modes [aria-pressed=true]{background:#204da2;color:white;border-color:#204da2}
+#info:empty{display:none}
+#video:not([hidden]){display:block;margin-bottom:12px}
+@media(max-width:420px){.modes button{font-size:14px;padding:.5em}}

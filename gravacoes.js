@@ -9,9 +9,19 @@
   const day = el('day');
   day.value = new Intl.DateTimeFormat('sv-SE', zone).format(new Date());
   let token, client, expiry, request;
+  let mediaRequest, selected, timer;
+  const frame = el('video');
+  function stopMedia() {
+    mediaRequest?.abort();
+    clearTimeout(timer);
+    frame.onload = null;
+    frame.removeAttribute('src');
+    frame.hidden = true;
+  }
   function clearPlayer() {
+    selected = null;
+    stopMedia();
     el('screen').hidden = true;
-    el('video').removeAttribute('src');
     el('open').removeAttribute('href');
     el('times').replaceChildren();
   }
@@ -32,10 +42,63 @@
     if (!res.ok) throw new Error(String(res.status));
     return res.json();
   }
-  function choose(id, button) {
-    const base = 'https://drive.google.com/file/d/' + id;
-    el('video').src = base + '/preview';
-    el('open').href = base + '/view';
+  function mode(original) {
+    el('original').setAttribute('aria-pressed', String(original));
+    el('preview').setAttribute('aria-pressed', String(!original));
+  }
+  function preview(message = '') {
+    if (!selected) return;
+    stopMedia();
+    mode(false);
+    el('info').textContent = message;
+    frame.hidden = false;
+    frame.src = 'https://drive.google.com/file/d/' + selected.id + '/preview';
+  }
+  const fallback = () => preview('O original não abriu. Tente a prévia do Drive ou o link abaixo.');
+  window.addEventListener('message', e => {
+    if (e.origin !== location.origin || e.source !== frame.contentWindow ||
+        !selected || !frame.getAttribute('src')?.startsWith('original.html')) return;
+    if (e.data === 'sentinela:error') fallback();
+    if (e.data === 'sentinela:ready') {
+      clearTimeout(timer);
+      el('info').textContent = 'Arquivo original pronto para reproduzir.';
+    }
+  });
+  async function original() {
+    if (!selected || !token) return;
+    stopMedia();
+    mode(true);
+    mediaRequest = new AbortController();
+    const { signal } = mediaRequest;
+    const url = 'https://www.googleapis.com/drive/v3/files/' + selected.id + '?alt=media';
+    const size = selected.size ? ' (' + Math.ceil(selected.size / 1e6) + ' MB)' : '';
+    el('info').textContent = 'Carregando arquivo original' + size + '…';
+    timer = setTimeout(fallback, 180000);
+    try {
+      const res = await fetch(url, { signal, cache: 'no-store', headers: { Authorization: 'Bearer ' + token } });
+      if (signal.aborted) return;
+      if (res.status === 401) return logout('Sessão expirada. Entre novamente.');
+      if (!res.ok) throw Error();
+      const blob = await res.blob();
+      if (signal.aborted) return;
+      if (!blob.size || (selected.size && blob.size !== selected.size)) throw Error();
+      const file = new File([blob], 'video.mkv', { type: 'video/x-matroska' });
+      el('info').textContent = 'Preparando o vídeo…';
+      frame.onload = () => {
+        if (!signal.aborted) frame.contentWindow.postMessage(file, location.origin);
+      };
+      frame.hidden = false;
+      frame.src = 'original.html?v=2';
+    } catch { if (!signal.aborted) fallback(); }
+  }
+  el('original').onclick = original;
+  el('preview').onclick = () => preview();
+  function choose(file, button) {
+    selected = file;
+    el('open').href = 'https://drive.google.com/file/d/' + file.id + '/view';
+    // Drive has no preview readiness flag. Missing metadata suggests processing.
+    if (file.processed) preview();
+    else original();
     el('times').querySelector('[aria-current]')?.removeAttribute('aria-current');
     button.setAttribute('aria-current', 'true');
   }
@@ -48,7 +111,7 @@
     status('Consultando o Drive…');
     const params = {
       q: "trashed = false and 'me' in owners and appProperties has { key='camera_day' and value='" + day.value + "' }",
-      fields: 'nextPageToken,files(id,appProperties,ownedByMe,shared)', pageSize: '1000'
+      fields: 'nextPageToken,files(id,appProperties,ownedByMe,shared,size,videoMediaMetadata(durationMillis))', pageSize: '1000'
     };
     try {
       const files = [];
@@ -59,7 +122,7 @@
           const props = f.appProperties;
           if (!f.ownedByMe || f.shared || props?.camera_version !== '2' || !/^[\w-]+$/.test(f.id)) continue;
           const start = Date.parse(props.camera_bundle_start), end = Date.parse(props.camera_bundle_end);
-          if (end > start) files.push({ id: f.id, start, end });
+          if (end > start) files.push({ id: f.id, start, end, size: Number(f.size), processed: Number(f.videoMediaMetadata?.durationMillis) > 0 });
         }
         params.pageToken = result.nextPageToken;
       } while (params.pageToken);
@@ -68,7 +131,7 @@
       for (const file of files) {
         const button = document.createElement('button');
         button.textContent = hour.format(file.start) + ' – ' + hour.format(file.end);
-        button.onclick = () => choose(file.id, button);
+        button.onclick = () => choose(file, button);
         el('times').append(button);
       }
       el('screen').hidden = false;
