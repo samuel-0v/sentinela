@@ -8,7 +8,7 @@
   const hour = new Intl.DateTimeFormat('pt-BR', { ...zone, hour: '2-digit', minute: '2-digit' });
   const day = el('day');
   day.value = new Intl.DateTimeFormat('sv-SE', zone).format(new Date());
-  let token, client, expiry, request;
+  let token, client, expiry, request, refreshTimer;
   let mediaRequest, selected, timer;
   const frame = el('video');
   function stopMedia() {
@@ -28,11 +28,12 @@
   function logout(message) {
     request?.abort();
     clearTimeout(expiry);
+    clearTimeout(refreshTimer);
     token = null;
     clearPlayer();
     el('archive').hidden = el('exit').hidden = true;
     el('gate').hidden = false;
-    el('login').disabled = !client;
+    el('login').disabled = el('switch').disabled = !client;
     status(message);
   }
   async function drive(path, params, signal) {
@@ -102,13 +103,15 @@
     el('times').querySelector('[aria-current]')?.removeAttribute('aria-current');
     button.setAttribute('aria-current', 'true');
   }
-  async function loadDay() {
+  async function loadDay(reset = false) {
+    if (el('archive').hidden) return;
+    clearTimeout(refreshTimer);
     request?.abort();
-    clearPlayer();
+    if (reset) clearPlayer();
     if (!token || !/^\d{4}-\d\d-\d\d$/.test(day.value)) return status('Escolha uma data.');
     request = new AbortController();
     const { signal } = request;
-    status('Consultando o Drive…');
+    if (!selected) status('Consultando o Drive…');
     const params = {
       q: "trashed = false and 'me' in owners and appProperties has { key='camera_day' and value='" + day.value + "' }",
       fields: 'nextPageToken,files(id,appProperties,ownedByMe,shared,size,videoMediaMetadata(durationMillis))', pageSize: '1000'
@@ -126,21 +129,34 @@
         }
         params.pageToken = result.nextPageToken;
       } while (params.pageToken);
-      if (!files.length) return status('Nenhuma gravação privada encontrada nesta data.');
+      if (!files.length) {
+        clearPlayer();
+        return status('Nenhuma gravação privada encontrada nesta data.');
+      }
       files.sort((a,b) => b.start - a.start);
+      const list = el('times');
+      const buttons = new Map(Array.from(list.children, button => [button.dataset.id, button]));
+      let next = list.firstChild;
       for (const file of files) {
-        const button = document.createElement('button');
+        const button = buttons.get(file.id) || document.createElement('button');
+        buttons.delete(file.id);
+        button.dataset.id = file.id;
         button.textContent = hour.format(file.start) + ' – ' + hour.format(file.end);
         button.onclick = () => choose(file, button);
-        el('times').append(button);
+        if (button !== next) list.insertBefore(button, next);
+        next = button.nextSibling;
       }
+      for (const button of buttons.values()) button.remove();
       el('screen').hidden = false;
-      el('times').firstChild.click();
+      // Never restart the player or switch modes while this file is still available.
+      if (!files.some(file => file.id === selected?.id)) list.firstChild.click();
       status(files.length === 1 ? '1 gravação' : files.length + ' gravações');
     } catch (e) {
       if (signal.aborted) return;
       if (e.message === '401') logout('Sessão expirada. Entre novamente.');
-      else status('Não foi possível consultar o Drive. Tente atualizar.');
+      else status('Não foi possível consultar o Drive. Nova tentativa em um minuto.');
+    } finally {
+      if (!signal.aborted && token) refreshTimer = setTimeout(() => loadDay(), 60000);
     }
   }
   async function authorized(result) {
@@ -166,7 +182,8 @@
   }
   el('exit').onclick = () => logout('Você saiu do Sentinela.');
   window.addEventListener('pagehide', () => logout(''));
-  el('refresh').onclick = day.onchange = loadDay;
+  el('refresh').onclick = () => loadDay();
+  day.onchange = () => loadDay(true);
   if (!clientId) return status('A integração com o Google aguarda configuração.');
   const script = document.createElement('script');
   script.src = 'https://accounts.google.com/gsi/client';
@@ -177,12 +194,14 @@
       include_granted_scopes: false, callback: authorized,
       error_callback: () => logout('Login interrompido. Permita a janela do Google e tente novamente.')
     });
-    el('login').disabled = false;
-    el('login').onclick = () => {
-      el('login').disabled = true;
+    el('login').disabled = el('switch').disabled = false;
+    el('login').onclick = () => connect('');
+    el('switch').onclick = () => connect('select_account');
+    function connect(prompt) {
+      el('login').disabled = el('switch').disabled = true;
       status('Confirme sua conta na janela do Google.');
-      client.requestAccessToken({ prompt: 'select_account' });
-    };
+      client.requestAccessToken({ prompt });
+    }
   };
   document.head.append(script);
 })();
