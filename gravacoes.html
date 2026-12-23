@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin">
+<title>Gravações | Sentinela</title>
+<link rel="stylesheet" href="site.css">
+<script defer src="gravacoes.js"></script>
+<header class="bar"><a href="index.html">Sentinela</a><a href="privacidade.html">Política de privacidade</a></header>
+<main class="library">
+<div class="bar"><h1>Gravações</h1><button id="exit" hidden>Sair do Sentinela</button></div>
+<div id="gate">
+<p>Use a conta Google do proprietário para assistir aos vídeos salvos no Drive.</p>
+<button id="login" class="action" disabled>Entrar com Google</button>
+</div>
+<p id="status" role="status"></p>
+<div id="archive" hidden>
+<div class="filters"><label>Data <input type="date" id="day"></label><button id="refresh">Atualizar</button><span>Horário de Brasília</span></div>
+<div class="screen" hidden id="screen">
+<div><iframe id="video" title="Gravação no Google Drive" allowfullscreen allow="fullscreen"></iframe>
+<a id="open" target="_blank" rel="noopener noreferrer">Abrir no Google Drive ↗</a>
+<p>Se a prévia não abrir, confira a conta ativa no Drive ou abra o vídeo pelo link acima. Vídeos recentes podem estar em processamento.</p></div>
+<nav aria-label="Escolher horário" id="times"></nav>
+</div>
+</div>
+</main>
+</html>

@@ -1,0 +1,125 @@
+(() => {
+  'use strict';
+  const clientId = '1085435801954-u0dkeqim6tvfvl1uaoi7p7rmag3ite6k.apps.googleusercontent.com';
+  const owner = '747ad28b5a8fccb568d4ea7e2005d7f13ccc5b31fdaa1ff7bef7bba4c075e815';
+  const el = id => document.getElementById(id);
+  const status = text => { el('status').textContent = text; };
+  const zone = { timeZone: 'America/Sao_Paulo' };
+  const hour = new Intl.DateTimeFormat('pt-BR', { ...zone, hour: '2-digit', minute: '2-digit' });
+  const day = el('day');
+  day.value = new Intl.DateTimeFormat('sv-SE', zone).format(new Date());
+  let token, client, expiry, request;
+  function clearPlayer() {
+    el('screen').hidden = true;
+    el('video').removeAttribute('src');
+    el('open').removeAttribute('href');
+    el('times').replaceChildren();
+  }
+  function logout(message) {
+    request?.abort();
+    clearTimeout(expiry);
+    token = null;
+    clearPlayer();
+    el('archive').hidden = el('exit').hidden = true;
+    el('gate').hidden = false;
+    el('login').disabled = !client;
+    status(message);
+  }
+  async function drive(path, params, signal) {
+    const url = new URL('https://www.googleapis.com/drive/v3/' + path);
+    url.search = new URLSearchParams(params);
+    const res = await fetch(url, { signal, cache: 'no-store', headers: { Authorization: 'Bearer ' + token } });
+    if (!res.ok) throw new Error(String(res.status));
+    return res.json();
+  }
+  function choose(id, button) {
+    const base = 'https://drive.google.com/file/d/' + id;
+    el('video').src = base + '/preview';
+    el('open').href = base + '/view';
+    el('times').querySelector('[aria-current]')?.removeAttribute('aria-current');
+    button.setAttribute('aria-current', 'true');
+  }
+  async function loadDay() {
+    request?.abort();
+    clearPlayer();
+    if (!token || !/^\d{4}-\d\d-\d\d$/.test(day.value)) return status('Escolha uma data.');
+    request = new AbortController();
+    const { signal } = request;
+    status('Consultando o Drive…');
+    const params = {
+      q: "trashed = false and 'me' in owners and appProperties has { key='camera_day' and value='" + day.value + "' }",
+      fields: 'nextPageToken,files(id,appProperties,ownedByMe,shared)', pageSize: '1000'
+    };
+    try {
+      const files = [];
+      do {
+        const result = await drive('files', params, signal);
+        if (signal.aborted) return;
+        for (const f of result.files || []) {
+          const props = f.appProperties;
+          if (!f.ownedByMe || f.shared || props?.camera_version !== '2' || !/^[\w-]+$/.test(f.id)) continue;
+          const start = Date.parse(props.camera_bundle_start), end = Date.parse(props.camera_bundle_end);
+          if (end > start) files.push({ id: f.id, start, end });
+        }
+        params.pageToken = result.nextPageToken;
+      } while (params.pageToken);
+      if (!files.length) return status('Nenhuma gravação privada encontrada nesta data.');
+      files.sort((a,b) => b.start - a.start);
+      for (const file of files) {
+        const button = document.createElement('button');
+        button.textContent = hour.format(file.start) + ' – ' + hour.format(file.end);
+        button.onclick = () => choose(file.id, button);
+        el('times').append(button);
+      }
+      el('screen').hidden = false;
+      el('times').firstChild.click();
+      status(files.length === 1 ? '1 gravação' : files.length + ' gravações');
+    } catch (e) {
+      if (signal.aborted) return;
+      if (e.message === '401') logout('Sessão expirada. Entre novamente.');
+      else status('Não foi possível consultar o Drive. Tente atualizar.');
+    }
+  }
+  async function authorized(result) {
+    if (!result.access_token) return logout('O Google não autorizou o acesso.');
+    token = result.access_token;
+    expiry = setTimeout(() => logout('Sessão expirada. Entre novamente.'), Number(result.expires_in || 3600) * 1000);
+    request = new AbortController();
+    const { signal } = request;
+    try {
+      const { user } = await drive('about', { fields: 'user(permissionId)' }, signal);
+      const bytes = new TextEncoder().encode('sentinela-v1:' + user.permissionId);
+      const hash = await crypto.subtle.digest('SHA-256', bytes);
+      if (signal.aborted) return;
+      // The UI check selects the recorder account. Drive enforces access to every file.
+      if (Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('') !== owner)
+        return logout('Acesso reservado à conta do proprietário.');
+      el('gate').hidden = true;
+      el('exit').hidden = el('archive').hidden = false;
+      await loadDay();
+    } catch {
+      if (!signal.aborted) logout('Não foi possível confirmar a conta. Tente novamente.');
+    }
+  }
+  el('exit').onclick = () => logout('Você saiu do Sentinela.');
+  window.addEventListener('pagehide', () => logout(''));
+  el('refresh').onclick = day.onchange = loadDay;
+  if (!clientId) return status('A integração com o Google aguarda configuração.');
+  const script = document.createElement('script');
+  script.src = 'https://accounts.google.com/gsi/client';
+  script.onerror = () => status('Falha ao carregar o login do Google. Recarregue a página.');
+  script.onload = () => {
+    client = google.accounts.oauth2.initTokenClient({
+      client_id: clientId, scope: 'https://www.googleapis.com/auth/drive.file',
+      include_granted_scopes: false, callback: authorized,
+      error_callback: () => logout('Login interrompido. Permita a janela do Google e tente novamente.')
+    });
+    el('login').disabled = false;
+    el('login').onclick = () => {
+      el('login').disabled = true;
+      status('Confirme sua conta na janela do Google.');
+      client.requestAccessToken({ prompt: 'select_account' });
+    };
+  };
+  document.head.append(script);
+})();
