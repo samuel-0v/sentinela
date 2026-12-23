@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const clientId = '1085435801954-u0dkeqim6tvfvl1uaoi7p7rmag3ite6k.apps.googleusercontent.com';
-  const owner = 'f1f72f15e784fd203f7b1c8812b9c7bcd408cf1964f03f1993d03b16c255e174';
+  const owner = '747ad28b5a8fccb568d4ea7e2005d7f13ccc5b31fdaa1ff7bef7bba4c075e815';
   const el = id => document.getElementById(id);
   const status = text => { el('status').textContent = text; };
   const zone = { timeZone: 'America/Sao_Paulo' };
@@ -210,7 +210,7 @@
       if (signal.aborted) return;
       // The UI check selects the recorder account. Drive enforces access to every file.
       if (Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('') !== owner)
-        return logout('Acesso reservado à conta do proprietário.');
+        return logout('Escolha a mesma conta Google configurada no Sentinela Connect para salvar as gravações.');
       await loadCameras(signal);
       if (signal.aborted) return;
       el('gate').hidden = true;
