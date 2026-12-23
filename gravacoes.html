@@ -4,8 +4,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin">
 <title>Gravações | Sentinela</title>
-<link rel="stylesheet" href="site.css?v=2">
-<script defer src="gravacoes.js?v=3"></script>
+<link rel="stylesheet" href="site.css?v=3">
+<script defer src="gravacoes.js?v=4"></script>
 <header class="bar"><a href="index.html">Sentinela</a><a href="privacidade.html">Política de privacidade</a></header>
 <main class="library">
 <div class="bar"><h1>Gravações</h1><button id="exit" hidden>Sair do Sentinela</button></div>
@@ -16,7 +16,17 @@
 </div>
 <p id="status" role="status"></p>
 <div id="archive" hidden>
-<div class="filters"><label>Data <input type="date" id="day"></label><button id="refresh">Atualizar</button><span>Horário de Brasília · Atualização a cada minuto</span></div>
+<div class="filters">
+  <label>Câmera
+    <select id="camera">
+      <option value="sala">Sala</option>
+      <option value="camera2">Câmera 2</option>
+    </select>
+  </label>
+  <label>Data <input type="date" id="day"></label>
+  <button id="refresh">Atualizar</button>
+  <span>Horário de Brasília · Atualização a cada minuto</span>
+</div>
 <div class="screen" hidden id="screen">
 <div class="watch">
 <div class="modes"><button id="original">Arquivo original</button><button id="preview">Prévia do Drive</button></div>

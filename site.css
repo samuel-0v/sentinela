@@ -36,3 +36,18 @@ iframe{border:0;width:100%;aspect-ratio:16/9;border-radius:14px;background:#1329
 #info:empty{display:none}
 #video:not([hidden]){display:block;margin-bottom:12px}
 @media(max-width:420px){.modes button{font-size:14px;padding:.5em}}
+.library .filters{align-items:flex-end;gap:14px}
+.filters label{display:grid;gap:5px;font-size:14px;font-weight:600;min-width:0}
+.filters :is(select,input,button){box-sizing:border-box;min-width:0;height:46px;border:1px solid #b2c7e5;border-radius:10px;background:white;color:#13294c;font:400 16px system-ui,sans-serif;padding:0 14px}
+.filters select{width:180px;cursor:pointer}
+.filters button{background:#204da2;color:white;font-weight:600;border-color:#204da2;transition:background .15s}
+.filters button:hover{background:#13294c}
+.filters span{color:#455f81;font-size:14px;margin:auto 0 10px auto}
+.library :focus-visible{outline:3px solid #3265ac;outline-offset:3px}
+@media(max-width:760px){
+  .library .filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:12px}
+  .filters :is(input,select,button){width:100%;padding:0 8px}
+  .filters button,.filters span{grid-column:1/-1}
+  .filters span{margin:0}
+}
+@media(max-width:380px){.library .filters{grid-template-columns:1fr}}
