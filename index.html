@@ -1,28 +1,35 @@
 <!doctype html>
 <html lang="pt-BR">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sentinela</title>
-<link rel="stylesheet" href="site.css">
-<header><a href="index.html">Sentinela</a><a href="privacidade.html">Política de privacidade</a></header>
-<main>
+<meta name="color-scheme" content="light dark">
+<title>Sentinela Web · Gravações da sua casa</title>
+<link rel="stylesheet" href="site.css?v=4">
+<script defer src="theme.js?v=1"></script>
+</head>
+<body>
+<header><div class="site-head">
+<a class="logo" href="index.html" aria-label="Sentinela Web, início"><svg class="logo-mark" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M4 13V9Q4 4 9 4H13 M23 4H27Q32 4 32 9V13 M32 23V27Q32 32 27 32H23 M13 32H9Q4 32 4 27V23"/><circle cx="18" cy="18" r="7"/><circle cx="18" cy="18" r="1.6" fill="currentColor" stroke="none"/></svg>Sentinela <span>Web</span></a>
+<div class="header-links"><a href="privacidade.html">Privacidade</a><button class="theme-toggle" type="button" aria-label="Alternar tema">☾</button></div>
+</div></header>
+<main class="hero">
 <section>
-<h1>Reveja um momento da sua casa.</h1>
-<p>No painel local do Sentinela, acompanhe a câmera ao vivo ou escolha um horário na linha do tempo para rever uma gravação. Quando o microfone está disponível, você também pode ouvir o áudio da câmera.</p>
-<a class="action" href="gravacoes.html">Acessar gravações</a>
+<h1>Reveja o que aconteceu em casa.</h1>
+<p>Escolha a câmera e o horário para assistir às gravações salvas no Google Drive.</p>
+<a class="action primary" href="gravacoes.html">Acessar gravações <span aria-hidden="true">→</span></a>
+<small class="trust">Acesso exclusivo do proprietário</small>
 </section>
-<svg viewBox="0 0 400 360" aria-hidden="true">
-<rect width="400" height="360" rx="32" fill="#cee6ff"/>
-<circle cx="290" cy="100" r="40" fill="#ffb552"/>
-<path fill="#739edd" d="M0 240Q110 132 224 227T400 180V326Q400 360 367 360H32Q0 360 0 328Z"/>
-<path fill="#f8fbff" d="M85 181L175 95L265 181V280H85Z"/>
-<path fill="#243f78" d="M175 95H244L330 181V280H265V181Z"/>
-<circle cx="175" cy="201" r="43" fill="#204da2"/>
-<circle cx="175" cy="201" r="27" fill="#13294c"/>
-<circle cx="165" cy="190" r="9" fill="white"/>
-<path stroke="#13294c" stroke-width="5" fill="none" d="M35 72V35H72M328 35H365V72M365 288V325H328M72 325H35V288"/>
-</svg>
-<article><h2>Como funciona o armazenamento?</h2>
-<p>O computador mantém a última hora de gravações e guarda os trechos que ainda aguardam envio. Com sua autorização, o Sentinela envia os vídeos com o áudio disponível ao Google Drive em blocos de dez minutos.</p>
-<p>O proprietário pode rever os vídeos enviados ao Drive com a conta Google usada pelo gravador. A câmera ao vivo e os minutos ainda no computador ficam disponíveis apenas no painel local.</p></article></main>
+<div class="sample" aria-label="Demonstração visual do player">
+<div class="sample-frame"><img src="garagem.webp" alt="Demonstração de uma garagem residencial" width="1199" height="675"><span class="demo-badge">Demonstração</span><div class="sample-controls"><span class="sample-play" aria-hidden="true">▶</span><span class="sample-time">17:24:36</span><span class="sample-spacer"></span><span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4 5 9H2v6h3l6 5zM15 8q4 4 0 8m4-11q7 7 0 14"/></svg></span><span aria-hidden="true">⛶</span></div></div>
+<div class="sample-track" aria-hidden="true"></div>
+</div>
+</main>
+<section class="storage-info" aria-labelledby="storage-title">
+<div><h2 id="storage-title">Como funciona o armazenamento?</h2>
+<p>O computador mantém a última hora de gravações e guarda os trechos que ainda aguardam envio. Com sua autorização, o Sentinela envia os vídeos com o áudio disponível ao Google Drive em blocos de dez minutos.</p></div>
+<p>O proprietário pode rever os vídeos enviados ao Drive com a conta Google usada pelo gravador. A câmera ao vivo e os minutos ainda no computador ficam disponíveis apenas no painel local.</p>
+</section>
+<footer><span>Sentinela Web</span><a href="privacidade.html">Política de privacidade</a></footer>
+</body>
 </html>
