@@ -1,0 +1,25 @@
+#timeline{margin:16px 0;font-size:14px;font-variant-numeric:tabular-nums;color:var(--ink)}
+#timeline .scale,#timeline .key,#timeline .marks{display:flex;align-items:center;justify-content:space-between}
+#timeline strong{font-size:clamp(15px,2vw,18px);letter-spacing:-.025em}
+#timeline .scale div{display:flex;background:var(--line);padding:3px;border-radius:10px}
+#timeline button{padding:0 15px;min-height:44px;border:0;border-radius:8px;color:var(--soft);background:transparent;font:inherit;font-weight:600}
+#timeline [aria-pressed=true]{background:var(--raised);color:var(--ink)}
+#timeline .rail{position:relative;height:20px;margin:24px 0 12px;background:var(--line);border-radius:4px}
+#timeline .spans{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
+#timeline .spans span{position:absolute;top:0;height:100%;background:var(--bar);box-shadow:inset 1px 0 var(--bg)}
+#timeline i{position:absolute;top:-7px;bottom:-6px;width:3px;background:var(--ink);box-shadow:0 0 0 1px var(--bg)}
+#timeline i:before{content:"";position:absolute;top:-3px;left:-4px;border-radius:50%;width:11px;height:11px;background:inherit}
+#timeline input{position:absolute;inset:-12px 0;width:100%;height:44px;opacity:0;cursor:pointer;margin:0;padding:0}
+#timeline .rail:focus-within{outline:2px solid var(--accent);outline-offset:5px}
+#timeline .key,#timeline .marks{color:var(--soft);font-size:13px}
+#timeline .marks span:nth-child(2){transform:translateX(-25%)}
+#timeline .marks span:nth-child(4){transform:translateX(25%)}
+#timeline .key{justify-content:start;gap:20px;margin:12px 0}
+#timeline .key span:before{content:"";display:inline-block;width:12px;height:10px;border-radius:2px;margin-right:6px;background:var(--bar)}
+#timeline .key span+span:before{background:var(--line)}
+#timeline .feedback{color:var(--soft)}
+@media(max-width:380px){#timeline button{padding:0 10px}#timeline .marks{font-size:12px}}
+/* Keep native range coordinates aligned with the full time axis. */
+#timeline input{appearance:none;touch-action:pan-y}
+#timeline input::-webkit-slider-thumb{appearance:none;width:1px;height:44px}
+#timeline input::-moz-range-thumb{width:1px;border:0}

@@ -22,6 +22,7 @@
   }
   function clearPlayer() {
     selected = null;
+    window.clearTimeline?.();
     stopMedia();
     el('screen').hidden = true;
     el('info').textContent = '';
@@ -93,13 +94,14 @@
         if (!signal.aborted) frame.contentWindow.postMessage(file, location.origin);
       };
       frame.hidden = false;
-      frame.src = 'original.html?v=2';
+      frame.src = 'original.html?v=3';
     } catch { if (!signal.aborted) fallback(); }
   }
   el('original').onclick = original;
   el('preview').onclick = () => preview();
   function choose(file, button) {
     selected = file;
+    window.selectTimeline?.(file);
     el('open').href = 'https://drive.google.com/file/d/' + file.id + '/view';
     // Drive has no preview readiness flag. Missing metadata suggests processing.
     if (file.processed) preview();
@@ -188,6 +190,10 @@
       el('screen').hidden = false;
       // Never restart the player or switch modes while this file is still available.
       if (!files.some(file => file.id === selected?.id)) list.firstChild.click();
+      window.renderTimeline?.(files, selected, file => {
+        const button = Array.from(list.children).find(item => item.dataset.id === file.id);
+        if (button) button.click();
+      });
       status(name + ' · ' + (files.length === 1 ? '1 gravação' : files.length + ' gravações'));
     } catch (e) {
       if (signal.aborted) return;

@@ -1,38 +1,51 @@
 <!doctype html>
 <html lang="pt-BR">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin">
-<title>Gravações | Sentinela</title>
-<link rel="stylesheet" href="site.css?v=3">
-<script defer src="gravacoes.js?v=6"></script>
-<header class="bar"><a href="index.html">Sentinela</a><a href="privacidade.html">Política de privacidade</a></header>
+<meta name="color-scheme" content="light dark">
+<title>Gravações | Sentinela Web</title>
+<link rel="stylesheet" href="site.css?v=4">
+<link rel="stylesheet" href="timeline.css?v=1">
+<script defer src="theme.js?v=1"></script>
+<script defer src="timeline.js?v=1"></script>
+<script defer src="gravacoes.js?v=7"></script>
+</head>
+<body>
+<header><div class="site-head">
+<a class="logo" href="index.html" aria-label="Sentinela Web, início"><svg class="logo-mark" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M4 13V9Q4 4 9 4H13 M23 4H27Q32 4 32 9V13 M32 23V27Q32 32 27 32H23 M13 32H9Q4 32 4 27V23"/><circle cx="18" cy="18" r="7"/><circle cx="18" cy="18" r="1.6" fill="currentColor" stroke="none"/></svg>Sentinela <span>Web</span></a>
+<div class="header-links"><a href="privacidade.html">Privacidade</a><button class="theme-toggle" type="button" aria-label="Alternar tema">☾</button><button id="exit" type="button" hidden title="Sair do Sentinela" aria-label="Sair do Sentinela"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4m7-14 5 5-5 5M8 12h13"/></svg></button></div>
+</div></header>
 <main class="library">
-<div class="bar"><h1>Gravações</h1><button id="exit" hidden>Sair do Sentinela</button></div>
+<div class="bar"><div><h1>Gravações</h1><small>Vídeos privados da sua conta Google</small></div></div>
 <div id="gate">
 <p>Use a conta Google do proprietário para assistir aos vídeos salvos no Drive.</p>
 <button id="login" class="action" disabled>Continuar com Google</button>
 <button id="switch" disabled>Escolher outra conta</button>
 </div>
-<p id="status" role="status"></p>
+<p id="status" role="status" aria-live="polite"></p>
 <div id="archive" hidden>
 <div class="filters">
-  <label>Câmera
-    <select id="camera"></select>
-  </label>
-  <label>Data <input type="date" id="day"></label>
-  <button id="refresh">Atualizar</button>
-  <span>Horário de Brasília · Atualização a cada minuto</span>
+<label class="camera"><select id="camera" aria-label="Câmera"></select></label>
+<label><input aria-label="Data da gravação" type="date" id="day"></label>
+<div class="modes"><button id="original" type="button">Original<span class="format"> MKV</span></button><button id="preview" type="button">Prévia do Drive</button></div>
+<button id="refresh" title="Atualizar" aria-label="Atualizar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6l3 3V3m0 6h-6m6 3a9 9 0 0 1-15 6l-3-3v6m0-6h6"/></svg></button>
+
 </div>
 <div class="screen" hidden id="screen">
 <div class="watch">
-<div class="modes"><button id="original">Arquivo original</button><button id="preview">Prévia do Drive</button></div>
-<p id="info" role="status"></p>
+
+<p id="info" role="status" aria-live="polite"></p>
 <iframe id="video" title="Reprodução da gravação" allowfullscreen allow="fullscreen"></iframe>
+<div id="timeline"></div>
 <a id="open" target="_blank" rel="noopener noreferrer">Abrir no Google Drive ↗</a>
-<p>Se o Drive ainda estiver processando o vídeo, escolha <strong>Arquivo original</strong>. Essa opção transfere o bloco completo para o navegador.</p></div>
-<nav aria-label="Escolher horário" id="times"></nav>
+<p>Se o Drive ainda estiver processando o vídeo, escolha <strong>Arquivo original</strong>. Essa opção transfere o bloco completo para o navegador.</p>
+</div>
+<aside><h2>Horários</h2><small>Horário de Brasília · Atualização a cada minuto</small><nav aria-label="Escolher horário" id="times"></nav></aside>
 </div>
 </div>
 </main>
+<footer><span>Sentinela Web</span><a href="privacidade.html">Política de privacidade</a><a href="index.html">Início</a></footer>
+</body>
 </html>

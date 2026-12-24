@@ -1,34 +1,42 @@
 <!doctype html>
 <html lang="pt-BR">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Player do Sentinela</title>
+<meta name="color-scheme" content="light dark">
+<title>Player original | Sentinela</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101f36;color:white;font:14px system-ui}
-#view{position:absolute;inset:0 0 58px;overflow:hidden}
-#tools{position:absolute;inset:auto 0 0;display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:0 10px;padding:0 10px 5px;background:#101f36}
-input{min-width:0;width:100%;margin:0;accent-color:#98c5ff}
-#seek{grid-column:1/-1;height:21px}
-#volume{max-width:110px;justify-self:end}
-button{border:0;background:transparent;color:inherit;padding:5px 2px;cursor:pointer;font:inherit}
-button:hover{text-decoration:underline}
-button:focus-visible,input:focus-visible{outline:2px solid #98c5ff}
-#clock{font-variant-numeric:tabular-nums}
-#toggle{min-width:64px}
-#hint{position:absolute;inset:0 0 58px;display:grid;place-content:center;pointer-events:none}
-#hint:empty{display:none}
-#hint button{background:#204da2;border-radius:9px;padding:12px 20px;pointer-events:auto}
-@media(max-width:420px){#tools{gap:0 6px;font-size:12px}#volume{width:50px}}
+:root{color-scheme:light;--bg:#f5f8fa;--ink:#132535;--line:#d7dfe5;--raised:#fff;--accent:#006e70;--soft:#546779}
+
+:root.dark{color-scheme:dark;--bg:#0e141b;--ink:#f1f5fa;--line:#2b3642;--raised:#17212c;--accent:#61d6ce;--soft:#a1b2c2}
+:root.light{color-scheme:light;--bg:#f5f8fa;--ink:#132535;--line:#d7dfe5;--raised:#fff;--accent:#006e70;--soft:#546779}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,sans-serif}
+#view,#hint{position:absolute;inset:0 0 72px;background:#080b0e;overflow:hidden}
+#hint{display:grid;place-content:center;pointer-events:none;color:white;background:transparent;text-shadow:0 1px 3px #000}
+#hint button{background:var(--accent);color:var(--bg);padding:0 20px;pointer-events:auto}
+#tools{position:absolute;inset:auto 0 0;height:72px;display:grid;grid-template-columns:auto 1fr minmax(48px,110px) auto;align-items:center;gap:0 10px;padding:0 12px 4px;background:var(--raised)}
+input{min-width:0;width:100%;margin:0;accent-color:var(--accent)}
+#seek{grid-column:1/-1;height:24px}
+button{min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--ink);padding:0 8px;cursor:pointer;font:inherit;font-weight:570}
+button:hover{background:var(--line)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent)}
+#clock{font-variant-numeric:tabular-nums;color:var(--soft);white-space:nowrap}
+@media(max-width:480px){#tools{grid-template-columns:auto 1fr 48px auto;gap:0 6px;padding-inline:6px;font-size:12px}button{padding:0 3px}}
+@media(max-width:320px){#tools{gap:0 4px;font-size:11px}}
 </style>
+<script defer src="theme.js?v=1"></script>
+</head>
+<body>
 <div id="view"></div>
-<div id="hint" role="status">Preparando vídeo…</div>
+<div id="hint" role="status" aria-live="polite">Preparando vídeo…</div>
 <div id="tools">
 <input id="seek" type="range" min="0" max="1" value="0" step="0.1" aria-label="Posição no vídeo">
-<button id="toggle">Reproduzir</button><span id="clock"></span>
+<button id="toggle" type="button">Reproduzir</button><span id="clock"></span>
 <input id="volume" type="range" min="0" max="1" step=".01" value="1" aria-label="Volume">
-<button id="full">Tela cheia</button>
+<button id="full" type="button">Tela cheia</button>
 </div>
 <script src="libmedia/avplayer.js"></script>
 <script src="original.js"></script>
+</body>
 </html>
