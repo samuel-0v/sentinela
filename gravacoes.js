@@ -1,5 +1,5 @@
 import { RangeSource } from './media.js';
-import { createPlayer, pref, store } from './player.js';
+import { createPlayer, pref, store } from './player.js?v=201';
 import { localDate, clock, hm, shift, timeline, readClips, offsetAt } from './timeline.js';
 
   const clientId = '1085435801954-u0dkeqim6tvfvl1uaoi7p7rmag3ite6k.apps.googleusercontent.com';
@@ -133,26 +133,41 @@ function switchMode(next){
   el('original').setAttribute('aria-pressed',String(next==='original'));
   el('preview').setAttribute('aria-pressed',String(next==='preview'));
 }
-function preview(reason=''){
+function preview(){
   if(!selected)return;
   save(true);stopMedia();cancelWarm();switchMode('preview');
   exitFull();
   const frame=el('previewFrame');frame.hidden=false;
   frame.src='https://drive.google.com/file/d/'+currentFile().id+'/preview';
-  notify(reason+'Prévia do Drive · A linha do tempo seleciona o bloco. Use Original para ir ao segundo exato.');
+  notify('Prévia do Drive · A linha do tempo seleciona o bloco. Use Original para ir ao segundo exato.');
 }
 function failure(error){
   if(!selected||!media)return;
   if(error.message==='401')return logout('Sessão expirada. Entre novamente.');
   const file=currentFile();
-  stopMedia();cancelWarm();
+  const whole=media.whole;
+  stopMedia();cancelWarm();exitFull();
   if(error.message==='no-range'){
-    exitFull();
     const mb=file.size?' ('+Math.ceil(file.size/1e6)+' MB)':'';
     player.message('Leitura parcial indisponível.',[['Abrir arquivo inteiro'+mb,()=>original(false,true)],['Prévia do Drive',()=>preview()]]);
     return;
   }
-  preview('Não foi possível abrir o original. ');
+  const messages={
+    start:'O Original não iniciou neste navegador.',
+    decode:'Não foi possível decodificar o Original.',
+    seek:'Não foi possível ir até este horário.',
+    duration:'Duração do arquivo indisponível.',
+    player:'O módulo de reprodução não carregou.',
+    timeout:'A gravação demorou para abrir.',
+    '403':'Acesso ao arquivo negado.',
+    '404':'Arquivo não encontrado.',
+    '429':'Limite de leitura do Drive atingido.'
+  };
+  const actions=[['Tentar Original de novo',()=>original(false,whole)]];
+  if(!whole&&file.size>0&&!['403','404','429'].includes(error.message))
+    actions.push(['Abrir inteiro ('+Math.ceil(file.size/1e6)+' MB)',()=>original(false,true)]);
+  player.message(messages[error.message]||'Falha na leitura do Original.',actions);
+  notify('A prévia do Drive está disponível no botão abaixo.');
 }
 async function original(auto=false,whole=false){
   if(!selected||!token)return;
@@ -160,7 +175,7 @@ async function original(auto=false,whole=false){
   const file=currentFile();
   if(warm?.id===file.id&&!warm.ctrl.signal.aborted){media=warm;warm=null}
   else {cancelWarm();media=fileSource(file)}
-  const job=media;
+  const job=media;job.whole=whole;
   player.message(whole?'Baixando arquivo completo…':'Preparando gravação…');
   let source=job.source;
   if(!(file.size>0)&&!whole)return failure(Error('no-range'));

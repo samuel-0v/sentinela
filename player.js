@@ -46,6 +46,7 @@ async function rate(p,n){
 }
 export function createPlayer({progress,ended,jump,failure,notify}){
   const stage=$('stage'),surface=$('surface'),view=$('view'),hint=$('hint'),speed=$('speed');
+  let decoderFailure,preferSoftware=false;
   let player,session=0,playing=false,ready=false,started=false,loading=false,finished=false;
   let position=0,duration=0,interval,fade,deadline,muted=pref('muted',true);
   let zoom=1,x=0,y=0,gesture,tapTimer,lastTap;
@@ -74,7 +75,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
   }
   function close(){
     session++;clearInterval(interval);clearTimeout(deadline);clearTimeout(tapTimer);clearTimeout(fade);
-    lastTap=gesture=null;pointers.clear();
+    decoderFailure=null;lastTap=gesture=null;pointers.clear();
     const old=player;player=null;
     if(old)old.destroy().catch(()=>{});
     view.replaceChildren();scale(1);playing=ready=started=loading=finished=false;
@@ -106,7 +107,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
     if(started){
       loading=true;
       try{await p.seek(BigInt(Math.round(position*1000)));if(p===player)await applySpeed()}
-      catch{if(p===player)failure(Error('seek'))}
+      catch{if(p===player)decoderFailure('seek',playing)}
       finally{if(p===player)loading=false}
     }
     if(player===p){progress(position,duration,playing);show()}
@@ -114,7 +115,9 @@ export function createPlayer({progress,ended,jump,failure,notify}){
   async function toggle(){
     if(!ready||loading)return;
     const p=player;
+    const wantPlay=!playing;
     loading=true;
+    if(wantPlay)deadline=setTimeout(()=>{if(p===player)decoderFailure('start',true)},30000);
     try{
       if(playing){await p.pause();if(p!==player)return;playing=false}
       else{
@@ -134,27 +137,40 @@ export function createPlayer({progress,ended,jump,failure,notify}){
       if(p===player)buttons();
     }catch(e){
       if(p!==player)return;
-      if(e.name==='NotAllowedError'){playing=false;buttons();notify('Toque em reproduzir para continuar.')}
-      else failure(e);
-    }finally{if(p===player)loading=false}
+      if(e?.name==='NotAllowedError'){playing=false;buttons();notify('Toque em reproduzir para continuar.')}
+      else decoderFailure('start',wantPlay);
+    }finally{if(p===player){clearTimeout(deadline);loading=false}}
   }
-  async function load(source,offset,autoplay){
+  async function load(source,offset,autoplay,software=preferSoftware){
     const id=++session;
     const valid=()=>session===id;
     const fail=e=>{if(valid())failure(e)};
+    // Decoder failures can happen after a successful MKV probe. Reopen the
+    // same source with its range cache, keeping the user's selected offset.
+    decoderFailure=(reason,resume)=>{
+      if(!valid())return;
+      if(software){preferSoftware=false;return fail(Error(reason))}
+      const at=ready?position:offset;
+      close();
+      message('Tentando o Original em modo compatível…');
+      void load(source,at,resume,true);
+    };
     deadline=setTimeout(()=>fail(Error('timeout')),45000);
     try{
       const AV=await loadLibrary();
       if(!valid())return;
       const container=document.createElement('div');
       container.style.width=container.style.height='100%';view.replaceChildren(container);
-      const p=player=new AV({container,enableWorker:false,enableWebGPU:false,enableWebCodecs:true,enableHardware:true,
+      const p=player=new AV({container,enableWorker:false,enableWebGPU:false,enableWebCodecs:!software,enableHardware:!software,
+        ...(software?{checkUseMSE:()=>false}:{}),
         getWasm(type,codecId,media){
           const name=type==='decoder'?(media===0?'hevc':'aac'):type==='resampler'?'resample':'stretchpitch';
           return new URL('libmedia/'+name+'.wasm',location.href).href;
         }
       });
-      p.on('error',()=>fail(Error('decode')));
+      p.on('error',()=>{
+        if(valid())decoderFailure('decode',ready?(playing||loading):autoplay);
+      });
       p.on('ended',()=>{
         if(!valid()||finished)return;
         playing=false;finished=true;buttons();ended();
@@ -171,10 +187,17 @@ export function createPlayer({progress,ended,jump,failure,notify}){
       interval=setInterval(()=>{
         if(!playing||loading||!valid())return;
         position=Number(p.currentTime)/1000;
-        if(Number.isFinite(position))progress(position,duration,true);
+        if(Number.isFinite(position)){
+          if(software&&position>offset+.1)preferSoftware=true;
+          progress(position,duration,true);
+        }
       },250);
       if(autoplay)await toggle();
-    }catch(e){fail(e)}
+    }catch(e){
+      if(!valid())return;
+      if(e?.message==='player'||e?.message==='duration')fail(e);
+      else decoderFailure('decode',autoplay);
+    }
   }
   $('toggle').onclick=toggle;
   $('back').onclick=()=>jump(-10);
