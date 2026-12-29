@@ -1,113 +1,77 @@
-(() => {
-  'use strict';
+import { RangeSource } from './media.js';
+import { createPlayer, pref, store } from './player.js';
+import { localDate, clock, hm, shift, timeline, readClips, offsetAt } from './timeline.js';
+
   const clientId = '1085435801954-u0dkeqim6tvfvl1uaoi7p7rmag3ite6k.apps.googleusercontent.com';
   const owner = '747ad28b5a8fccb568d4ea7e2005d7f13ccc5b31fdaa1ff7bef7bba4c075e815';
   const el = id => document.getElementById(id);
-  const status = text => { el('status').textContent = text; };
-  const zone = { timeZone: 'America/Sao_Paulo' };
-  const hour = new Intl.DateTimeFormat('pt-BR', { ...zone, hour: '2-digit', minute: '2-digit' });
-  const day = el('day');
-  const camera = el('camera');
-  const localDate = new Intl.DateTimeFormat('sv-SE', zone);
-  day.value = localDate.format(new Date());
-  let token, client, expiry, request, refreshTimer;
-  let mediaRequest, selected, timer;
-  const frame = el('video');
-  function stopMedia() {
-    mediaRequest?.abort();
-    clearTimeout(timer);
-    frame.onload = null;
-    frame.removeAttribute('src');
-    frame.hidden = true;
-  }
-  function clearPlayer() {
-    selected = null;
-    window.clearTimeline?.();
-    stopMedia();
-    el('screen').hidden = true;
-    el('info').textContent = '';
-    el('open').removeAttribute('href');
-    el('times').replaceChildren();
-  }
-  function logout(message) {
-    request?.abort();
-    clearTimeout(expiry);
-    clearTimeout(refreshTimer);
-    token = null;
-    clearPlayer();
-    camera.replaceChildren();
-    el('archive').hidden = el('exit').hidden = true;
-    el('gate').hidden = false;
-    el('login').disabled = el('switch').disabled = !client;
-    status(message);
-  }
+const camera=el('camera'), day=el('day'), remember=el('remember');
+day.value=day.max=localDate(Date.now());
+const status=text=>{el(el('gate').hidden?'status':'loginStatus').textContent=text};
+const notify=text=>{el('info').textContent=text};
+const player=createPlayer({progress,ended,jump,failure,notify});
+const rail=timeline(el('timeline'),(clip,t)=>choose(clip,t,player.active()));
+let token, client, expiry, request, refreshTimer;
+let selected,clips=[],files=[],media,warm,point,mode='original',lastWrite=0,watched=false;
+let selectedCamera='',movingDay=false;
+remember.checked=pref('remember',false)===true;
+const marks=()=>pref('marks',{});
+const currentFile=()=>selected?.file;
+function save(force=false){
+  if(!watched||!remember.checked||!selected||mode!=='original'||!player.ready()||!Number.isFinite(point))return;
+  if(!force&&Date.now()-lastWrite<5000)return;
+  const saved=marks();
+  saved[selectedCamera]=Math.floor(point);
+  store('marks',saved);lastWrite=Date.now();resumeButton();
+}
+function resumeButton(){
+  const row=document.querySelector('.resume');
+  const parent=el('screen').hidden?el('emptyResume'):document.querySelector('.watch');
+  if(row.parentElement!==parent)parent.append(row);
+  const t=marks()[camera.value];
+  const btn=el('continue');
+  btn.hidden=!remember.checked||!Number.isFinite(t)||t>Date.now()||t<=0;
+  if(btn.hidden)return;
+  btn.textContent='Continuar · '+localDate(t).slice(5).split('-').reverse().join('/')+' '+clock(t);
+  btn.onclick=()=>{day.value=localDate(t);loadDay(true,t,true)};
+}
+remember.onchange=()=>{
+  store('remember',remember.checked);
+  if(remember.checked)save(true);else store('marks',null);
+  resumeButton();
+};
+function cancelWarm(){warm?.ctrl.abort();warm=null}
+function stopMedia(){
+  media?.ctrl.abort();media=null;player.close();
+}
+function clearPlayer(cross=false){
+  save(true);stopMedia();cancelWarm();selected=null;point=undefined;watched=false;
+  el('clock').textContent='';
+  el('continue').hidden=true;el('continue').textContent='';el('continue').onclick=null;
+  files=[];clips=[];rail.clear();el('screen').hidden=!cross;
+  if(cross)player.message('Consultando o próximo dia…');
+  el('times').replaceChildren();el('open').removeAttribute('href');notify('');
+  if(!cross)exitFull();
+}
+function exitFull(){
+  el('stage').classList.remove('expanded');
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+}
+function logout(message,forget=false){
+  request?.abort();clearTimeout(expiry);clearTimeout(refreshTimer);
+  token=null;clearPlayer();camera.replaceChildren();
+  if(forget)store('marks',null);
+  el('archive').hidden=el('exit').hidden=true;
+  el('status').textContent='';day.value=day.max=localDate(Date.now());
+  el('gate').hidden=false;el('login').disabled=el('switch').disabled=!client;
+  status(message);
+}
   async function drive(path, params, signal) {
     const url = new URL('https://www.googleapis.com/drive/v3/' + path);
     url.search = new URLSearchParams(params);
     const res = await fetch(url, { signal, cache: 'no-store', headers: { Authorization: 'Bearer ' + token } });
     if (!res.ok) throw new Error(String(res.status));
     return res.json();
-  }
-  function mode(original) {
-    el('original').setAttribute('aria-pressed', String(original));
-    el('preview').setAttribute('aria-pressed', String(!original));
-  }
-  function preview(message = '') {
-    if (!selected) return;
-    stopMedia();
-    mode(false);
-    el('info').textContent = message;
-    frame.hidden = false;
-    frame.src = 'https://drive.google.com/file/d/' + selected.id + '/preview';
-  }
-  const fallback = () => preview('O original não abriu. Tente a prévia do Drive ou o link abaixo.');
-  window.addEventListener('message', e => {
-    if (e.origin !== location.origin || e.source !== frame.contentWindow ||
-        !selected || !frame.getAttribute('src')?.startsWith('original.html')) return;
-    if (e.data === 'sentinela:error') fallback();
-    if (e.data === 'sentinela:ready') {
-      clearTimeout(timer);
-      el('info').textContent = 'Arquivo original pronto para reproduzir.';
-    }
-  });
-  async function original() {
-    if (!selected || !token) return;
-    stopMedia();
-    mode(true);
-    mediaRequest = new AbortController();
-    const { signal } = mediaRequest;
-    const url = 'https://www.googleapis.com/drive/v3/files/' + selected.id + '?alt=media';
-    const size = selected.size ? ' (' + Math.ceil(selected.size / 1e6) + ' MB)' : '';
-    el('info').textContent = 'Carregando arquivo original' + size + '…';
-    timer = setTimeout(fallback, 180000);
-    try {
-      const res = await fetch(url, { signal, cache: 'no-store', headers: { Authorization: 'Bearer ' + token } });
-      if (signal.aborted) return;
-      if (res.status === 401) return logout('Sessão expirada. Entre novamente.');
-      if (!res.ok) throw Error();
-      const blob = await res.blob();
-      if (signal.aborted) return;
-      if (!blob.size || (selected.size && blob.size !== selected.size)) throw Error();
-      const file = new File([blob], 'video.mkv', { type: 'video/x-matroska' });
-      el('info').textContent = 'Preparando o vídeo…';
-      frame.onload = () => {
-        if (!signal.aborted) frame.contentWindow.postMessage(file, location.origin);
-      };
-      frame.hidden = false;
-      frame.src = 'original.html?v=3';
-    } catch { if (!signal.aborted) fallback(); }
-  }
-  el('original').onclick = original;
-  el('preview').onclick = () => preview();
-  function choose(file, button) {
-    selected = file;
-    window.selectTimeline?.(file);
-    el('open').href = 'https://drive.google.com/file/d/' + file.id + '/view';
-    // Drive has no preview readiness flag. Missing metadata suggests processing.
-    if (file.processed) preview();
-    else original();
-    el('times').querySelector('[aria-current]')?.removeAttribute('aria-current');
-    button.setAttribute('aria-current', 'true');
   }
   const validCamera = id => /^[a-z][a-z0-9_-]{0,31}$/.test(id);
   async function loadCameras(signal) {
@@ -132,77 +96,242 @@
     camera.replaceChildren(...sorted.map(([id,name]) => new Option(name,id)));
     camera.value = 'sala';
   }
-  async function loadDay(reset = false) {
-    if (el('archive').hidden) return;
-    clearTimeout(refreshTimer);
-    request?.abort();
-    if (reset) clearPlayer();
-    if (!token || !/^\d{4}-\d\d-\d\d$/.test(day.value)) return status('Escolha uma data.');
-    request = new AbortController();
-    const { signal } = request;
-    const date = day.value;
-    const id = camera.value;
-    if (!validCamera(id)) return status('Escolha uma câmera.');
-    const name = camera.selectedOptions[0].textContent;
-    const main = id === 'sala';
-    // Older secondary recordings only have the source index.
-    const filter = main ? "key='camera_day' and value='" + date + "'" :
-      "key='source_camera' and value='" + id + "'";
-    if (!selected) status('Consultando o Drive · ' + name + '…');
-    const params = {
-      q: "trashed = false and 'me' in owners and appProperties has { " + filter + " }",
-      fields: 'nextPageToken,files(id,appProperties,ownedByMe,shared,size,videoMediaMetadata(durationMillis))', pageSize: '1000'
-    };
-    try {
-      const files = [];
-      do {
-        const result = await drive('files', params, signal);
-        if (signal.aborted) return;
-        for (const f of result.files || []) {
-          const props = f.appProperties;
-          if (!f.ownedByMe || f.shared || props?.camera_version !== '2' || !/^[\w-]+$/.test(f.id)) continue;
-          if ((props.source_camera ?? 'sala') !== id) continue;
-          const start = Date.parse(main ? props.camera_bundle_start : props['bundle_' + id]);
-          const end = Date.parse(props.camera_bundle_end);
-          if (!Number.isFinite(start) || localDate.format(start) !== date) continue;
-          if (end > start) files.push({ id: f.id, start, end, size: Number(f.size), processed: Number(f.videoMediaMetadata?.durationMillis) > 0 });
+
+function fileSource(file){
+  const ctrl=new AbortController();
+  const url='https://www.googleapis.com/drive/v3/files/'+file.id+'?alt=media';
+  async function download(start,end){
+    const headers={Authorization:'Bearer '+token};
+    if(start!=null)headers.Range='bytes='+start+'-'+end;
+    for(let attempt=0;attempt<2;attempt++){
+      if(ctrl.signal.aborted)throw Error('cancelled');
+      const attemptCtrl=new AbortController();
+      const abort=()=>attemptCtrl.abort();
+      ctrl.signal.addEventListener('abort',abort,{once:true});
+      const timeout=setTimeout(abort,start==null?120000:30000);
+      try{
+        const res=await fetch(url,{headers,signal:attemptCtrl.signal,cache:'no-store',referrerPolicy:'no-referrer'});
+        if(res.ok&&(start==null||res.status===206)){
+          if(start==null){
+            const blob=await res.blob();
+            return {ok:true,blob:()=>blob};
+          }
+          const bytes=await res.arrayBuffer();
+          return {status:res.status,headers:res.headers,arrayBuffer:()=>bytes};
         }
-        params.pageToken = result.nextPageToken;
-      } while (params.pageToken);
-      if (!files.length) {
-        clearPlayer();
-        return status(name + ' · Nenhuma gravação privada nesta data.');
-      }
-      files.sort((a,b) => b.start - a.start);
-      const list = el('times');
-      const buttons = new Map(Array.from(list.children, button => [button.dataset.id, button]));
-      let next = list.firstChild;
-      for (const file of files) {
-        const button = buttons.get(file.id) || document.createElement('button');
-        buttons.delete(file.id);
-        button.dataset.id = file.id;
-        button.textContent = hour.format(file.start) + ' – ' + hour.format(file.end);
-        button.onclick = () => choose(file, button);
-        if (button !== next) list.insertBefore(button, next);
-        next = button.nextSibling;
-      }
-      for (const button of buttons.values()) button.remove();
-      el('screen').hidden = false;
-      // Never restart the player or switch modes while this file is still available.
-      if (!files.some(file => file.id === selected?.id)) list.firstChild.click();
-      window.renderTimeline?.(files, selected, file => {
-        const button = Array.from(list.children).find(item => item.dataset.id === file.id);
-        if (button) button.click();
-      });
-      status(name + ' · ' + (files.length === 1 ? '1 gravação' : files.length + ' gravações'));
-    } catch (e) {
-      if (signal.aborted) return;
-      if (e.message === '401') logout('Sessão expirada. Entre novamente.');
-      else status('Não foi possível consultar o Drive. Nova tentativa em um minuto.');
-    } finally {
-      if (!signal.aborted && token) refreshTimer = setTimeout(() => loadDay(), 60000);
+        if(res.status<500||attempt)return res;
+        await res.body?.cancel();
+      }catch(e){if(attempt||ctrl.signal.aborted)throw e}
+      finally{clearTimeout(timeout);ctrl.signal.removeEventListener('abort',abort)}
+      await new Promise(resolve=>setTimeout(resolve,500));
     }
   }
+  return {id:file.id,ctrl,source:new RangeSource(file.size,download,ctrl.signal),download};
+}
+function switchMode(next){
+  mode=next;
+  el('original').setAttribute('aria-pressed',String(next==='original'));
+  el('preview').setAttribute('aria-pressed',String(next==='preview'));
+}
+function preview(reason=''){
+  if(!selected)return;
+  save(true);stopMedia();cancelWarm();switchMode('preview');
+  exitFull();
+  const frame=el('previewFrame');frame.hidden=false;
+  frame.src='https://drive.google.com/file/d/'+currentFile().id+'/preview';
+  notify(reason+'Prévia do Drive · A linha do tempo seleciona o bloco. Use Original para ir ao segundo exato.');
+}
+function failure(error){
+  if(!selected||!media)return;
+  if(error.message==='401')return logout('Sessão expirada. Entre novamente.');
+  const file=currentFile();
+  stopMedia();cancelWarm();
+  if(error.message==='no-range'){
+    exitFull();
+    const mb=file.size?' ('+Math.ceil(file.size/1e6)+' MB)':'';
+    player.message('Leitura parcial indisponível.',[['Abrir arquivo inteiro'+mb,()=>original(false,true)],['Prévia do Drive',()=>preview()]]);
+    return;
+  }
+  preview('Não foi possível abrir o original. ');
+}
+async function original(auto=false,whole=false){
+  if(!selected||!token)return;
+  stopMedia();switchMode('original');notify('');
+  const file=currentFile();
+  if(warm?.id===file.id&&!warm.ctrl.signal.aborted){media=warm;warm=null}
+  else {cancelWarm();media=fileSource(file)}
+  const job=media;
+  player.message(whole?'Baixando arquivo completo…':'Preparando gravação…');
+  let source=job.source;
+  if(!(file.size>0)&&!whole)return failure(Error('no-range'));
+  if(whole){
+    try{
+      const res=await job.download();
+      if(!res.ok)throw Error(String(res.status));
+      const blob=await res.blob();
+      if(job!==media)return;
+      if(!blob.size||file.size&&blob.size!==file.size)throw Error('incomplete');
+      source=new File([blob],'video.mkv',{type:'video/x-matroska'});
+    }catch(e){if(media===job)failure(e);return}
+  }
+  await player.load(source,offsetAt(selected,point),auto);
+}
+el('preview').onclick=()=>{if(mode!=='preview')preview()};
+el('original').onclick=()=>{if(!player.ready())original()};
+function highlight(){
+  const list=el('times');
+  list.querySelector('[aria-current]')?.removeAttribute('aria-current');
+  const btn=Array.from(list.children).find(b=>b.dataset.id===currentFile()?.id);
+  if(btn){
+    btn.setAttribute('aria-current','true');
+    if(btn.offsetTop<list.offsetTop+list.scrollTop||btn.offsetTop+btn.offsetHeight>list.offsetTop+list.scrollTop+list.clientHeight)
+      list.scrollTop=btn.offsetTop-list.offsetTop;
+  }
+}
+function choose(clip,t=clip.start,auto=false,keepPreview=false){
+  const same=currentFile()?.id===clip.file.id;
+  const samePlayer=same&&player.ready();
+  if(!same){save(true);watched=false;lastWrite=0}
+  selected=clip;selectedCamera=camera.value;point=t;
+  if(warm&&clip.file.end-t>12000&&same)cancelWarm();
+  el('open').href='https://drive.google.com/file/d/'+clip.file.id+'/view';
+  rail.move(t);highlight();notify('');
+  if(keepPreview&&mode==='preview')preview();
+  else if(samePlayer){player.message('');player.seek(offsetAt(clip,t))}
+  else original(auto);
+}
+function progress(seconds,duration,playing){
+  if(!selected||mode!=='original')return;
+  const file=currentFile();
+  const row=file.clips.findLast?.(c=>c.offset<=seconds+.001)||
+    [...file.clips].reverse().find(c=>c.offset<=seconds+.001)||file.clips[0];
+  if(playing&&row!==selected&&row.start-selected.end>2500)
+    notify('Intervalo sem gravação. Reprodução retomada às '+clock(row.start)+'.');
+  selected=row;
+  point=Math.min(row.end-1,row.start+Math.max(0,seconds-row.offset)*1000);
+  player.stamp(point);rail.move(point);
+  if(!playing)return;
+  watched=true;save();
+  if(!warm&&duration-seconds<12&&!navigator.connection?.saveData){
+    const next=files[files.indexOf(file)+1];
+    if(next&&next.size>0&&Math.abs(next.start-file.end)<2500){
+      const candidate=warm=fileSource(next);
+      candidate.source.part(0).catch(()=>{if(warm===candidate)cancelWarm()});
+    }
+  }
+}
+function jump(seconds){
+  if(!selected||!player.ready())return;
+  const t=point+seconds*1000;
+  const clip=clips.find(c=>c.start<=t&&t<c.end);
+  if(clip)choose(clip,t,player.active());
+  else notify('Sem trecho às '+clock(t)+'. Escolha outro horário.');
+}
+function ended(){
+  if(!selected)return;
+  const file=currentFile(),next=files[files.indexOf(file)+1];
+  const last=file.clips.at(-1).end;
+  if(next){
+    const first=next.clips[0];
+    if(Math.abs(first.start-last)<=2500)choose(first,first.start,true);
+    else {
+      exitFull();
+      player.message('Intervalo sem gravação.',[['Continuar às '+clock(first.start),()=>choose(first,first.start,true)]]);
+    }
+  }else if(day.value<localDate(Date.now())&&!movingDay){
+    day.value=shift(day.value,1);loadDay(true,last,true,true);
+  }else notify('Fim das gravações disponíveis.');
+}
+function renderList(){
+  const list=el('times');
+  const old=new Map([...list.children].map(b=>[b.dataset.id,b]));
+  let next=list.firstChild;
+  for(const file of [...files].reverse()){
+    const btn=old.get(file.id)||document.createElement('button');
+    old.delete(file.id);btn.dataset.id=file.id;
+    btn.textContent=hm(file.start)+' – '+hm(file.end);
+    btn.onclick=()=>choose(file.clips[0],file.clips[0].start,player.active(),true);
+    if(btn!==next)list.insertBefore(btn,next);next=btn.nextSibling;
+  }
+  for(const btn of old.values())btn.remove();
+  highlight();
+}
+async function listDay(date,id,signal){
+  const main=id==='sala';
+  const filter=main?"key='camera_day' and value='"+date+"'":"key='source_camera' and value='"+id+"'";
+  const params={
+    q:"trashed = false and 'me' in owners and appProperties has { "+filter+" }",
+    fields:'nextPageToken,files(id,description,appProperties,ownedByMe,shared,size)',pageSize:'1000'
+  };
+  const rows=[];
+  do{
+    const result=await drive('files',params,signal);
+    for(const f of result.files||[]){
+      const props=f.appProperties;
+      if(!f.ownedByMe||f.shared||props?.camera_version!=='2'||!/^[\w-]+$/.test(f.id))continue;
+      if((props.source_camera??'sala')!==id)continue;
+      const start=Date.parse(main?props.camera_bundle_start:props['bundle_'+id]);
+      const end=Date.parse(props.camera_bundle_end);
+      if(!Number.isFinite(start)||localDate(start)!==date||!(end>start))continue;
+      const file={id:f.id,start,end,size:Number(f.size),description:f.description};
+      file.clips=readClips(file);delete file.description;
+      rows.push(file);
+    }
+    params.pageToken=result.nextPageToken;
+  }while(params.pageToken&&!signal.aborted);
+  return rows.sort((a,b)=>a.start-b.start);
+}
+async function loadDay(reset=false,target,auto=false,cross=false){
+  if(el('archive').hidden)return;
+  clearTimeout(refreshTimer);request?.abort();
+  if(reset)clearPlayer(cross);
+  if(!selected&&!cross)resumeButton();
+  const date=day.value,id=camera.value;
+  day.max=localDate(Date.now());
+  if(!token||!/^\d{4}-\d\d-\d\d$/.test(date)||date>day.max)return status('Escolha uma data até hoje.');
+  if(!validCamera(id))return status('Escolha uma câmera.');
+  request=new AbortController();
+  const {signal}=request;
+  const name=camera.selectedOptions[0].textContent;
+  el('today').setAttribute('aria-pressed',String(date===day.max));
+  el('yesterday').setAttribute('aria-pressed',String(date===shift(day.max,-1)));
+  if(!selected)status('Consultando o Drive…');
+  movingDay=cross;
+  try{
+    const result=await listDay(date,id,signal);
+    if(signal.aborted)return;
+    if(!result.length){clearPlayer();resumeButton();return status(name+' · Nenhuma gravação privada nesta data.')}
+    const kept=result.find(f=>f.id===currentFile()?.id);
+    if(!kept&&selected)clearPlayer();
+    files=result;clips=files.flatMap(f=>f.clips);
+    el('screen').hidden=false;
+    renderList();resumeButton();
+    if(kept){
+      selected=kept.clips.find(c=>c.start<=point&&point<c.end)||kept.clips[0];
+      rail.update(clips);
+    }else{
+      const exact=clips.find(c=>c.start<=target&&target<c.end);
+      const clip=exact||(cross?clips[0]:target!=null?clips.find(c=>c.start>=target):null)||files.at(-1).clips[0];
+      const t=exact?target:clip.start;
+      rail.set(clips,date,t);
+      const gap=target!=null&&!exact&&(!cross||Math.abs(clip.start-target)>2500);
+      choose(clip,t,auto&&!gap);
+      if(gap)exitFull();
+      if(gap)notify('Sem gravação às '+clock(target)+'. Trecho disponível às '+clock(t)+'. Toque para assistir.');
+    }
+    status(name+' · '+files.length+(files.length===1?' gravação':' gravações'));
+  }catch(e){
+    if(signal.aborted)return;
+    if(cross)clearPlayer();
+    if(e.message==='401')logout('Sessão expirada. Entre novamente.');
+    else status('Não foi possível consultar o Drive. Nova tentativa em um minuto.');
+  }finally{
+    if(!signal.aborted&&token){
+      movingDay=false;
+      refreshTimer=setTimeout(()=>loadDay(),60000);
+    }
+  }
+}
   async function authorized(result) {
     if (!result.access_token) return logout('O Google não autorizou o acesso.');
     token = result.access_token;
@@ -226,12 +355,14 @@
       if (!signal.aborted) logout('Não foi possível confirmar a conta. Tente novamente.');
     }
   }
-  el('exit').onclick = () => logout('Você saiu do Sentinela.');
-  window.addEventListener('pagehide', () => logout(''));
-  el('refresh').onclick = () => loadDay();
-  camera.onchange = () => loadDay(true);
-  day.onchange = () => loadDay(true);
-  if (!clientId) return status('A integração com o Google aguarda configuração.');
+  el('exit').onclick=()=>logout('Você saiu do Sentinela.',true);
+  window.addEventListener('pagehide',()=>logout(''));
+  el('refresh').onclick=()=>loadDay();
+  camera.onchange=()=>loadDay(true,point,player.active());
+  day.onchange=()=>loadDay(true);
+  el('today').onclick=()=>{day.value=localDate(Date.now());loadDay(true)};
+  el('yesterday').onclick=()=>{day.value=shift(localDate(Date.now()),-1);loadDay(true)};
+  if (!clientId) status('A integração com o Google aguarda configuração.');
   const script = document.createElement('script');
   script.src = 'https://accounts.google.com/gsi/client';
   script.onerror = () => status('Falha ao carregar o login do Google. Recarregue a página.');
@@ -241,6 +372,7 @@
       include_granted_scopes: false, callback: authorized,
       error_callback: () => logout('Login interrompido. Permita a janela do Google e tente novamente.')
     });
+    status('');
     el('login').disabled = el('switch').disabled = false;
     el('login').onclick = () => connect('');
     el('switch').onclick = () => connect('select_account');
@@ -251,4 +383,5 @@
     }
   };
   document.head.append(script);
-})();
+
+window.addEventListener('load',()=>el('splash').hidden=true);

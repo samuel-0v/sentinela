@@ -1,89 +1,82 @@
-// The Drive preview is cross-origin. Mark the selected file, never a guessed playhead.
-(() => {
-  'use strict';
-  const root = document.getElementById('timeline');
-  const hour = 3600000;
-  const clock = new Intl.DateTimeFormat('pt-BR', {
-    timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-  });
-  let files = [], selected, choose, origin, duration = 24 * hour;
-  root.innerHTML = `
-    <div class="scale"><strong>Linha do tempo</strong>
-      <div><button type="button">Dia</button><button type="button">Hora</button></div>
-    </div>
-    <div class="rail"><div class="spans"></div><i></i>
-      <input type="range" min="0" step="1" aria-label="Escolher bloco por horário">
-    </div>
-    <div class="marks" aria-hidden="true"></div>
-    <div class="key"><span>Disponível</span><span>Sem gravação</span></div>
-    <div class="feedback" role="status"></div>`;
-  const get = selector => root.querySelector(selector);
-  const input = get('input'), cursor = get('i'), feedback = get('.feedback');
-  const [dayButton, hourButton] = root.querySelectorAll('button');
-  function mark(time) {
-    cursor.style.left = 100 * (time - origin) / duration + '%';
-    input.value = Math.floor((time - origin) / 1000);
-    input.setAttribute('aria-valuetext', clock.format(time));
-  }
-  function draw() {
-    if (!selected) return;
-    const hourly = duration === hour;
-    const [h,m] = clock.format(selected.start).split(':').map(Number);
-    origin = Math.floor(selected.start / 60000) * 60000 - (m + (hourly ? 0 : h * 60)) * 60000;
-    input.max = duration / 1000 - 1;
-    dayButton.setAttribute('aria-pressed', String(!hourly));
-    hourButton.setAttribute('aria-pressed', String(hourly));
-    const bands = [];
-    for (const file of files) {
-      const left = Math.max(0, (file.start - origin) / duration);
-      const right = Math.min(1, (file.end - origin) / duration);
-      if (right <= left) continue;
-      const band = document.createElement('span');
-      band.style.left = left * 100 + '%';
-      band.style.width = (right - left) * 100 + '%';
-      bands.push(band);
+const zone = {timeZone:'America/Sao_Paulo'};
+const dateFmt=new Intl.DateTimeFormat('sv-SE',zone);
+const timeFmt=new Intl.DateTimeFormat('pt-BR',{...zone,hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+export const localDate=t=>dateFmt.format(t);
+export const clock=t=>timeFmt.format(t);
+export const hm=t=>clock(t).slice(0,5);
+export const midnight=date=>Date.parse(date+'T00:00:00-03:00');
+export const shift=(date,d)=>localDate(midnight(date)+d*86400000);
+export const offsetAt=(clip,t)=>clip.offset+(t-clip.start)/1000;
+export function readClips(file){
+  let meta;
+  try {meta=JSON.parse(file.description)} catch {}
+  const clips=[];
+  if(meta?.version===2 && Array.isArray(meta.clips)){
+    for(const row of meta.clips){
+      const start=Date.parse(row?.start),duration=row?.duration,offset=row?.offset;
+      if(!Number.isFinite(start)||!Number.isFinite(duration)||duration<=0||!Number.isFinite(offset)||offset<0)continue;
+      if(start<file.start-1000||start>=file.end||duration>86400||offset>86400)continue;
+      clips.push({start,end:start+duration*1000,offset,file});
     }
-    get('.spans').replaceChildren(...bands);
-    get('.marks').replaceChildren(...Array.from({length:5}, (_,n) => {
-      const label = document.createElement('span');
-      label.textContent = n === 4 && !hourly ? '24:00' : clock.format(origin + n * duration / 4);
-      return label;
-    }));
-    mark(selected.start);
-    feedback.textContent = 'Bloco selecionado · ' + clock.format(selected.start) + ' – ' + clock.format(selected.end);
   }
-  dayButton.onclick = () => { duration = hour * 24; draw(); };
-  hourButton.onclick = () => { duration = hour; draw(); };
-  const target = () => origin + Number(input.value) * 1000;
-  input.oninput = () => {
-    const time = target();
-    mark(time);
-    feedback.textContent = clock.format(time);
+  return clips.length?clips:[{start:file.start,end:file.end,offset:0,file,estimated:true}];
+}
+export function timeline(root,onSelect){
+  root.innerHTML=`
+  <div class="scale"><input aria-label="Ir para horário" type="time" step="1" required>
+  <button type="button" class="go">Ir</button>
+  <div class="modes"><button>Dia</button><button>Hora</button></div></div>
+  <div class="axis"><div class="rail"><div></div><i></i></div>
+  <input type="range" min="0" step="1" aria-label="Escolher horário na linha do tempo"></div>
+  <div class="marks"></div><div class="feedback" role="status"></div>`;
+  const find=s=>root.querySelector(s);
+  const slider=find('[type=range]'),field=find('[type=time]'),go=find('.go');
+  const [whole,hour]=root.querySelectorAll('.modes button');
+  let clips=[],day,point,origin,drag=false,editing=false,span=3600000;
+  function mark(t){
+    slider.value=(t-origin)/1000;
+    slider.setAttribute('aria-valuetext',clock(t));
+    find('i').style.left=Math.max(0,Math.min(100,(t-origin)/span*100))+'%';
+    if(!editing)field.value=clock(t);
+  }
+  function draw(){
+    if(!Number.isFinite(point))return;
+    origin=span===3600000?Math.floor(point/span)*span:midnight(day);
+    slider.max=span/1000-1;
+    whole.setAttribute('aria-pressed',String(span===86400000));
+    hour.setAttribute('aria-pressed',String(span===3600000));
+    const bars=[];
+    for(const c of clips){
+      const a=Math.max(0,(c.start-origin)/span),b=Math.min(1,(c.end-origin)/span);
+      if(a>=b)continue;
+      const bar=document.createElement('span');
+      bar.style.left=a*100+'%';bar.style.width=(b-a)*100+'%';bars.push(bar);
+    }
+    find('.rail div').replaceChildren(...bars);
+    find('.marks').replaceChildren(...[0,1,2,3,4].map(i=>{
+      const tick=document.createElement('span');tick.textContent=i===4&&span===86400000?'24:00':hm(origin+i*span/4);return tick;
+    }));
+    mark(point);
+  }
+  const feedback=s=>{find('.feedback').textContent=s};
+  function select(t){
+    drag=editing=false;
+    const clip=clips.find(c=>c.start<=t&&t<c.end);
+    if(!clip){feedback('Sem gravação às '+clock(t)+'. Horário anterior mantido.');mark(point);return}
+    feedback('');point=t;draw();onSelect(clip,t);
+  }
+  field.oninput=()=>{editing=true};
+  go.onclick=()=>{if(field.reportValidity())select(midnight(day)+field.valueAsNumber)};
+  field.onkeydown=e=>{if(e.key==='Enter')go.click();if(e.key==='Escape'){editing=false;mark(point)}};
+  whole.onclick=()=>{span=86400000;draw()};
+  hour.onclick=()=>{span=3600000;draw()};
+  slider.oninput=()=>{drag=true;editing=false;mark(origin+slider.valueAsNumber*1000)};
+  slider.onchange=()=>select(origin+slider.valueAsNumber*1000);
+  slider.onpointercancel=()=>{drag=false;mark(point)};
+  return {
+    set(list,date,t){day=date;clips=list;point=t;editing=drag=false;feedback('');draw()},
+    update(list){clips=list;if(!drag)draw()},
+    move(t){if(drag)return;point=t;if(t<origin||t>=origin+span)draw();else mark(t)},
+    clear(){clips=[];point=undefined;feedback('');field.value='';find('.rail div').replaceChildren()}
   };
-  input.onchange = () => {
-    const time = target();
-    const file = files.find(f => f.start <= time && time < f.end);
-    if (!file) {
-      mark(selected.start);
-      feedback.textContent = 'Sem gravação às ' + clock.format(time) + '. Seleção mantida.';
-    } else if (file.id !== selected.id) choose(file);
-    else draw();
-  };
-  // Arrow keys move by file without downloading the same block again.
-  input.onkeydown = event => {
-    const delta = {ArrowLeft:1, ArrowRight:-1, ArrowDown:1, ArrowUp:-1}[event.key];
-    if (!delta) return;
-    event.preventDefault();
-    const next = files[files.findIndex(f => f.id === selected.id) + delta];
-    if (next) choose(next);
-  };
-  window.clearTimeline = () => {
-    files = []; selected = choose = undefined; duration = 24 * hour;
-    feedback.textContent = ''; get('.spans').replaceChildren();
-  };
-  window.renderTimeline = (list, current, callback) => {
-    files = list; selected = current; choose = callback;
-    draw();
-  };
-  window.selectTimeline = file => { selected = file; draw(); };
-})();
+}
