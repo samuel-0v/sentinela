@@ -58,7 +58,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
     return step+(i<0?'':String(i+1));
   }
   let player,session=0,playing=false,ready=false,started=false,loading=false,finished=false;
-  let position=0,duration=0,interval,fade,deadline,muted=pref('muted',true);
+  let pendingSeek,verifySeek,position=0,duration=0,interval,fade,deadline,muted=pref('muted',true);
   let zoom=1,x=0,y=0,gesture,tapTimer,lastTap;
   speed.value=String(pref('speed',1)).replace(/^0\./,'.');
   if(!speed.value)speed.value='1';
@@ -85,7 +85,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
   }
   function close(){
     session++;clearInterval(interval);clearTimeout(deadline);clearTimeout(tapTimer);clearTimeout(fade);
-    decoderFailure=reopen=null;audioEnabled=false;lastTap=gesture=null;pointers.clear();
+    pendingSeek=verifySeek=null;decoderFailure=reopen=null;audioEnabled=false;lastTap=gesture=null;pointers.clear();
     const old=player;player=null;
     if(old)old.destroy().catch(()=>{});
     view.replaceChildren();scale(1);playing=ready=started=loading=finished=false;
@@ -110,17 +110,46 @@ export function createPlayer({progress,ended,jump,failure,notify}){
       notify('Este navegador permite até 2× neste vídeo.');
     }
   }
-  async function seek(offset){
-    if(!ready||loading)return;
+  // The demuxer ignores a second seek until the first one completes.
+  // Serialize them and keep only the last destination for this player.
+  function release(p){
+    if(player!==p)return;
+    clearTimeout(deadline);
+    loading=false;
+    const next=pendingSeek;
+    pendingSeek=null;
+    if(next)return seek(next.offset,next.play);
+  }
+  async function moveDecoder(p){
+    const target=position;
+    await p.seek(BigInt(Math.round(target*1000)));
+    // Some demuxers resolve seek() even when the old frame is still playing.
+    if(p===player)verifySeek={target,since:performance.now()};
+  }
+  async function seek(offset,play=playing){
+    if(!ready)return;
+    if(loading){pendingSeek={offset,play};return}
     const p=player;
-    position=Math.min(Math.max(0,offset),Math.max(0,duration-.1));finished=false;
-    if(started){
-      loading=true;
-      try{await p.seek(BigInt(Math.round(position*1000)));if(p===player)await applySpeed()}
-      catch{if(p===player)decoderFailure('seek',playing)}
-      finally{if(p===player)loading=false}
+    position=Math.min(Math.max(0,offset),Math.max(0,duration-.1));
+    if(finished){started=false;finished=false}
+    if(!started){
+      if(play)return toggle();
+      progress(position,duration,false);show();return;
     }
-    if(player===p){progress(position,duration,playing);show()}
+    loading=true;
+    deadline=setTimeout(()=>{if(p===player)decoderFailure('seek',play,'ST')},20000);
+    try{
+      await moveDecoder(p);
+      if(player===p&&!pendingSeek)await applySpeed();
+    }catch{
+      if(player===p)decoderFailure('seek',play,'S');
+      return;
+    }
+    if(player!==p)return;
+    if(pendingSeek)return release(p);
+    release(p);
+    if(play&&!playing)return toggle();
+    progress(position,duration,playing);show();
   }
   async function toggle(){
     if(!ready||loading)return;
@@ -133,6 +162,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
       if(playing){await p.pause();if(p!==player)return;playing=false}
       else{
         if(finished){position=0;started=false;finished=false}
+        if(verifySeek)verifySeek.since=performance.now();
         if(!started){
           // Volume zero still starts the entire audio decoder and AudioWorklet.
           // Omit the track on mute, then reopen at the same position on demand.
@@ -141,7 +171,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
           if(p!==player)return;
           started=true;
           step='S';
-          if(position>0)await p.seek(BigInt(Math.round(position*1000)));
+          if(position>0)await moveDecoder(p);
         }else{
           // AVPlayer.play unpauses the renderer. resume only unlocks audio.
           await p.play({video:true,audio:audioEnabled,subtitle:false});
@@ -163,7 +193,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
       if(p!==player)return;
       if(e?.name==='NotAllowedError'&&!audioEnabled){playing=false;buttons();notify('Toque em reproduzir para continuar.')}
       else decoderFailure('start',wantPlay,diagnostic(step,e));
-    }finally{if(p===player){clearTimeout(deadline);loading=false}}
+    }finally{release(p)}
   }
   async function load(source,offset,autoplay,software=preferSoftware){
     const id=++session;
@@ -173,7 +203,8 @@ export function createPlayer({progress,ended,jump,failure,notify}){
     // same source with its range cache, keeping the user's selected offset.
     reopen=(resume,useSoftware,text)=>{
       if(!valid())return;
-      const at=ready?position:offset;
+      const at=pendingSeek?.offset??(ready?position:offset);
+      resume=pendingSeek?.play??resume;
       close();
       message(text);
       void load(source,at,resume,useSoftware);
@@ -223,8 +254,18 @@ export function createPlayer({progress,ended,jump,failure,notify}){
       ready=true;message('');$('overlay').hidden=false;size();buttons();progress(position,duration,false);
       interval=setInterval(()=>{
         if(!playing||loading||!valid())return;
-        position=Number(p.currentTime)/1000;
-        if(Number.isFinite(position)){
+        const current=Number(p.currentTime)/1000;
+        if(verifySeek){
+          const elapsed=(performance.now()-verifySeek.since)/1000;
+          const delta=current-verifySeek.target;
+          if(!Number.isFinite(delta)||delta < -2||delta > 2+elapsed*Number(speed.value)){
+            if(elapsed>2.5)decoderFailure('seek',true,'S0');
+            return;
+          }
+          verifySeek=null;
+        }
+        if(Number.isFinite(current)){
+          position=current;
           if(software&&position>offset+.1)preferSoftware=true;
           progress(position,duration,true);
         }

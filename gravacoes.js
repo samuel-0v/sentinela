@@ -1,5 +1,5 @@
 import { RangeSource } from './media.js';
-import { createPlayer, pref, store } from './player.js?v=202';
+import { createPlayer, pref, store } from './player.js?v=203';
 import { localDate, clock, hm, shift, timeline, readClips, offsetAt } from './timeline.js';
 
   const clientId = '1085435801954-u0dkeqim6tvfvl1uaoi7p7rmag3ite6k.apps.googleusercontent.com';
@@ -10,7 +10,7 @@ day.value=day.max=localDate(Date.now());
 const status=text=>{el(el('gate').hidden?'status':'loginStatus').textContent=text};
 const notify=text=>{el('info').textContent=text};
 const player=createPlayer({progress,ended,jump,failure,notify});
-const rail=timeline(el('timeline'),(clip,t)=>choose(clip,t,player.active()));
+const rail=timeline(el('timeline'),(clip,t)=>choose(clip,t,true));
 let token, client, expiry, request, refreshTimer;
 let selected,clips=[],files=[],media,warm,point,mode='original',lastWrite=0,watched=false;
 let selectedCamera='',movingDay=false;
@@ -212,7 +212,7 @@ function choose(clip,t=clip.start,auto=false,keepPreview=false){
   el('open').href='https://drive.google.com/file/d/'+clip.file.id+'/view';
   rail.move(t);highlight();notify('');
   if(keepPreview&&mode==='preview')preview();
-  else if(samePlayer){player.message('');player.seek(offsetAt(clip,t))}
+  else if(samePlayer){player.message('');player.seek(offsetAt(clip,t),auto)}
   else original(auto);
 }
 function progress(seconds,duration,playing){

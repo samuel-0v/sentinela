@@ -86,4 +86,31 @@ test('Original mantém a posição e limita a recuperação a uma tentativa', as
     assert.equal(player.active(),true);
     assert.deepEqual(failures,[]);
   });
+
+  await t.test('Ir inicia, retoma e respeita o último horário pedido',async()=>{
+    player.close();
+    await player.load(source,0,false);
+    const decoder=instances.at(-1);
+    await player.seek(32,true);
+    assert.equal(player.active(),true);
+    assert.equal(decoder.time,32000n);
+    await byId('toggle').onclick();
+    assert.equal(player.active(),false);
+    await player.seek(71,true);
+    assert.equal(player.active(),true);
+    assert.equal(decoder.time,71000n);
+    const calls=[];
+    let finish;
+    decoder.seek=async ms=>{
+      calls.push(ms);
+      if(calls.length===1)await new Promise(resolve=>{finish=resolve});
+    };
+    const first=player.seek(41,true);
+    await player.seek(52,true);
+    await player.seek(63,true);
+    finish();
+    await first;
+    assert.deepEqual(calls,[41000n,63000n]);
+    assert.equal(player.position(),63);
+  });
 });
