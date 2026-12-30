@@ -1,5 +1,5 @@
 import {screenAwake} from './playback.js';
-import {clock} from './timeline.js';
+import {clock} from './timeline.js?v=220';
 
 const $=id=>document.getElementById(id);
 const icons={
@@ -109,7 +109,13 @@ export function createPlayer({progress,ended,jump,failure,notify}){
     if(!p)return;
     // Keep the native video mounted while the media pipeline detaches its listeners.
     if(container)container.style.display='none';
-    if(p.video){p.video.muted=true;p.video.pause()}
+    // A deferred timeupdate from pause must not reach a retired MSE task.
+    for(const element of [p.video,p.audio]){
+      if(!element)continue;
+      element.ontimeupdate=element.onended=element.onwaiting=null;
+      element.muted=true;
+      element.pause();
+    }
     p.destroy().catch(()=>{}).finally(()=>container?.remove());
   }
   function close(){
@@ -227,7 +233,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
       else decoderFailure('start',wantPlay,diagnostic(step,e));
     }finally{release(p)}
   }
-  function build(AV,software){
+  function build(AV,software,host=view){
     const container=document.createElement('div');
     container.style.width=container.style.height='100%';
     const p=new AV({container,enableWorker:false,enableWebGPU:false,enableWebCodecs:!software,enableHardware:!software,
@@ -238,7 +244,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
         return new URL('libmedia/'+name+'.wasm',location.href).href;
       }
     });
-    view.append(container);
+    host.append(container);
     return {p,container};
   }
   async function firstFrame(p,offset,valid){
@@ -262,6 +268,28 @@ export function createPlayer({progress,ended,jump,failure,notify}){
         timer=setTimeout(()=>reject(Error('poster')),8000);
       })]);
     }finally{clearTimeout(timer)}
+  }
+  async function thumbnail(source,offset,host,signal){
+    const AV=await loadLibrary();
+    if(signal.aborted)return;
+    const {p,container}=build(AV,preferSoftware,host);
+    const valid=()=>!signal.aborted;
+    let timer,fail;
+    const stopped=new Promise((_,reject)=>{
+      fail=()=>reject(Error('thumbnail'));
+      timer=setTimeout(fail,7000);
+      signal.addEventListener('abort',()=>{dispose(p,container);fail()},{once:true});
+      p.on('error',fail);
+    });
+    async function render(){
+      await p.load(source.loader(AV,fail));
+      if(!valid())return;
+      await firstFrame(p,offset,valid);
+      if(!valid())return;
+      const shown=Number(p.currentTime)/1000;
+      if(!Number.isFinite(shown)||Math.abs(shown-offset)>2)throw Error('thumbnail-time');
+    }
+    try{await Promise.race([render(),stopped])}finally{clearTimeout(timer)}
   }
   function prepared(source){return standby?.source===source&&standby?.ready&&(!standby.primed||muted)}
   async function prepare(source){
@@ -446,6 +474,6 @@ export function createPlayer({progress,ended,jump,failure,notify}){
     lastTap=dir;tapTimer=setTimeout(()=>{lastTap=null},300);
     if(!playing&&!dir)toggle();else show();
   };
-  return {load,close,message,seek,show,prepare,prepared,busy,stamp:t=>{$('clock').textContent=clock(t)},
+  return {load,close,message,seek,show,prepare,prepared,busy,thumbnail,stamp:t=>{$('clock').textContent=clock(t)},
     active:()=>playing,ready:()=>ready,position:()=>position};
 }

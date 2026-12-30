@@ -14,8 +14,8 @@
 <link rel="stylesheet" href="site.css?v=20">
 <script defer src="theme.js?v=20"></script>
 <title>Gravações · Sentinela Web</title>
-<link rel="stylesheet" href="timeline.css?v=210">
-<script type="module" src="gravacoes.js?v=210"></script>
+<link rel="stylesheet" href="timeline.css?v=220">
+<script type="module" src="gravacoes.js?v=220"></script>
 </head><body class="recordings">
 <div id="splash" aria-hidden="true"><img width="96" height="96" alt="" src="icon-192.png">Sentinela Web</div>
 <header><div class="site-head"><a class="logo" href="index.html" aria-label="Sentinela Web, início"><svg viewBox="0 0 64 64" aria-hidden="true" fill="none"><circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="5" stroke-dasharray="36 6.41" stroke-dashoffset="-3.2"/><circle cx="32" cy="32" r="13" stroke="currentColor" stroke-width="8"/></svg>Sentinela <span>Web</span></a>
@@ -32,7 +32,8 @@
   <div class="filters">
     <select id="camera" aria-label="Câmera"></select>
     <div class="dates"><button id="today">Hoje</button><button id="yesterday">Ontem</button>
-    <input aria-label="Data da gravação" type="date" id="day"></div>
+    <input type="date" id="day" hidden>
+    <button id="pickDay" aria-haspopup="dialog"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></button></div>
     <button class="icon" id="refresh" aria-label="Atualizar"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg></button>
   </div>
   <div id="emptyResume"></div>
