@@ -1,3 +1,4 @@
+import {screenAwake} from './playback.js';
 import {clock} from './timeline.js';
 
 const $=id=>document.getElementById(id);
@@ -49,6 +50,26 @@ async function rate(p,n){
 }
 export function createPlayer({progress,ended,jump,failure,notify}){
   const stage=$('stage'),surface=$('surface'),view=$('view'),hint=$('hint'),speed=$('speed');
+  const awake=screenAwake(document,globalThis.navigator?.wakeLock);
+  const loadingBox=$('loading');
+  let activeBox,standby,busyTimer;
+  function busy(label,bytes=0,total=0){
+    if(!loadingBox?.querySelector)return;
+    const bar=loadingBox.querySelector('progress');
+    const known=bytes>0&&total>0;
+    if(known)bar.value=Math.min(1,bytes/total);else bar.removeAttribute('value');
+    const detail=known?Math.floor(bar.value*100)+'%':bytes?(bytes/1048576).toLocaleString('pt-BR',{maximumFractionDigits:1})+' MB':'';
+    loadingBox.querySelector('span').textContent=label+(detail?' · '+detail:'');
+    loadingBox.hidden=false;
+  }
+  function idle(){
+    clearTimeout(busyTimer);
+    if(loadingBox)loadingBox.hidden=true;
+  }
+  function waitFor(label){
+    clearTimeout(busyTimer);
+    busyTimer=setTimeout(()=>busy(label),350);
+  }
   const android=/Android/i.test(globalThis.navigator?.userAgent||'');
   let decoderFailure,preferSoftware=false,reopen,audioEnabled=false;
   // Expose only stable, local codes. Decoder messages can include private URLs.
@@ -69,6 +90,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
     if(playing)fade=setTimeout(()=>stage.classList.add('quiet'),2800);
   }
   function buttons(){
+    awake(playing);
     $('toggle').innerHTML=svg(playing?'pause':'play');
     $('toggle').setAttribute('aria-label',playing?'Pausar':'Reproduzir');
     $('sound').innerHTML=svg(muted?'mute':'sound');
@@ -83,18 +105,25 @@ export function createPlayer({progress,ended,jump,failure,notify}){
     view.style.transform='translate('+x+'px,'+y+'px) scale('+zoom+')';
     $('zoom').innerHTML=svg('zoom')+Number(zoom.toFixed(1)).toLocaleString('pt-BR')+'×';
   }
+  function dispose(p,container){
+    if(!p)return;
+    // Keep the native video mounted while the media pipeline detaches its listeners.
+    if(container)container.style.display='none';
+    if(p.video){p.video.muted=true;p.video.pause()}
+    p.destroy().catch(()=>{}).finally(()=>container?.remove());
+  }
   function close(){
-    session++;clearInterval(interval);clearTimeout(deadline);clearTimeout(tapTimer);clearTimeout(fade);
+    idle();awake(false);session++;clearInterval(interval);clearTimeout(deadline);clearTimeout(tapTimer);clearTimeout(fade);
     pendingSeek=verifySeek=null;decoderFailure=reopen=null;audioEnabled=false;lastTap=gesture=null;pointers.clear();
     const old=player;player=null;
-    if(old)old.destroy().catch(()=>{});
-    view.replaceChildren();scale(1);playing=ready=started=loading=finished=false;
+    dispose(old,activeBox);
+    activeBox=null;scale(1);playing=ready=started=loading=finished=false;
     $('previewFrame').removeAttribute('src');$('previewFrame').hidden=true;
     $('overlay').hidden=true;hint.replaceChildren();$('resolution').textContent='';
     stage.classList.remove('quiet');
   }
   function message(text,actions=[]){
-    hint.textContent=text;
+    idle();hint.textContent=text;
     for(const [title,action] of actions){
       const button=document.createElement('button');
       button.textContent=title;button.onclick=action;hint.append(button);
@@ -114,7 +143,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
   // Serialize them and keep only the last destination for this player.
   function release(p){
     if(player!==p)return;
-    clearTimeout(deadline);
+    clearTimeout(deadline);idle();
     loading=false;
     const next=pendingSeek;
     pendingSeek=null;
@@ -136,7 +165,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
       if(play)return toggle();
       progress(position,duration,false);show();return;
     }
-    loading=true;
+    loading=true;waitFor('Buscando horário…');
     deadline=setTimeout(()=>{if(p===player)decoderFailure('seek',play,'ST')},20000);
     try{
       await moveDecoder(p);
@@ -153,10 +182,13 @@ export function createPlayer({progress,ended,jump,failure,notify}){
   }
   async function toggle(){
     if(!ready||loading)return;
+    if(!playing&&started&&!audioEnabled&&!muted)
+      return reopen(true,preferSoftware,'Ativando o som…');
     const p=player;
     const wantPlay=!playing;
     loading=true;
     let step='P';
+    if(wantPlay)waitFor('Iniciando vídeo…');
     if(wantPlay)deadline=setTimeout(()=>{if(p===player)decoderFailure('start',true,step+'T')},20000);
     try{
       if(playing){await p.pause();if(p!==player)return;playing=false}
@@ -195,7 +227,74 @@ export function createPlayer({progress,ended,jump,failure,notify}){
       else decoderFailure('start',wantPlay,diagnostic(step,e));
     }finally{release(p)}
   }
-  async function load(source,offset,autoplay,software=preferSoftware){
+  function build(AV,software){
+    const container=document.createElement('div');
+    container.style.width=container.style.height='100%';
+    const p=new AV({container,enableWorker:false,enableWebGPU:false,enableWebCodecs:!software,enableHardware:!software,
+      // The library checks support for the exact codecs before calling this.
+      ...(software||android?{checkUseMSE:()=>!software}:{}),
+      getWasm(type,codecId,media){
+        const name=type==='decoder'?(media===0?'hevc':'aac'):type==='resampler'?'resample':'stretchpitch';
+        return new URL('libmedia/'+name+'.wasm',location.href).href;
+      }
+    });
+    view.append(container);
+    return {p,container};
+  }
+  async function firstFrame(p,offset,valid){
+    // Render one silent frame. No audio pipeline, wake lock or resume mark.
+    let timer;
+    const rendered=new Promise(resolve=>p.on('firstVideoRendered',resolve));
+    const prime=async()=>{
+      await p.play({video:true,audio:false,subtitle:false});
+      if(!valid())return;
+      if(p.video){
+        p.video.muted=true;
+        if(p.video.readyState<2)await new Promise(resolve=>p.video.addEventListener('loadeddata',resolve,{once:true}));
+      }else await rendered;
+      if(!valid())return;
+      await p.pause();
+      if(valid()&&(offset>0||Number(p.currentTime)>0))
+        await p.seek(BigInt(Math.round(offset*1000)));
+    };
+    try{
+      await Promise.race([prime(),new Promise((_,reject)=>{
+        timer=setTimeout(()=>reject(Error('poster')),8000);
+      })]);
+    }finally{clearTimeout(timer)}
+  }
+  function prepared(source){return standby?.source===source&&standby?.ready&&(!standby.primed||muted)}
+  async function prepare(source){
+    const AV=await loadLibrary();
+    if(source.signal.aborted)return;
+    standby?.dispose();
+    const item=standby=build(AV,preferSoftware);
+    const {p,container}=item;
+    item.source=source;
+    container.style.cssText='position:absolute;inset:0;width:100%;height:100%;visibility:hidden;pointer-events:none';
+    container.setAttribute('aria-hidden','true');
+    const valid=()=>standby===item;
+    item.dispose=()=>{
+      if(!valid())return;
+      standby=null;
+      source.signal.removeEventListener('abort',item.dispose);
+      dispose(p,container);
+    };
+    source.signal.addEventListener('abort',item.dispose,{once:true});
+    item.fail=item.dispose;
+    p.on('error',()=>{if(valid())item.dispose()});
+    try{
+      await p.load(source.loader(AV,e=>item.fail(e)));
+      if(!valid())return;
+      if(muted){
+        await firstFrame(p,0,valid);
+        item.primed=true;
+      }
+      item.ready=valid();
+    }catch{item.dispose()}
+  }
+  async function load(source,offset,autoplay,software=preferSoftware,poster=true){
+    if(standby&&!prepared(source))standby.dispose();
     const id=++session;
     const valid=()=>session===id;
     const fail=e=>{if(valid())failure(e)};
@@ -226,16 +325,17 @@ export function createPlayer({progress,ended,jump,failure,notify}){
     try{
       const AV=await loadLibrary();
       if(!valid())return;
-      const container=document.createElement('div');
-      container.style.width=container.style.height='100%';view.replaceChildren(container);
-      const p=player=new AV({container,enableWorker:false,enableWebGPU:false,enableWebCodecs:!software,enableHardware:!software,
-        // The library checks support for the exact codecs before calling this.
-        ...(software||android?{checkUseMSE:()=>!software}:{}),
-        getWasm(type,codecId,media){
-          const name=type==='decoder'?(media===0?'hevc':'aac'):type==='resampler'?'resample':'stretchpitch';
-          return new URL('libmedia/'+name+'.wasm',location.href).href;
-        }
-      });
+      const entry=prepared(source)?standby:null;
+      if(entry){
+        standby=null;
+        source.signal.removeEventListener('abort',entry.dispose);
+        entry.container.style.visibility='visible';
+        entry.container.removeAttribute('aria-hidden');
+        entry.fail=fail;
+      }
+      const item=entry||build(AV,software);
+      activeBox=item.container;
+      const p=player=item.p;
       p.on('error',()=>{
         if(valid())decoderFailure('decode',ready?(playing||loading):autoplay);
       });
@@ -243,7 +343,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
         if(!valid()||finished)return;
         playing=false;finished=true;buttons();ended();
       });
-      await p.load(source instanceof File?source:source.loader(AV,fail));
+      if(!entry)await p.load(source instanceof File?source:source.loader(AV,fail));
       if(!valid())return;
       duration=Number(p.getDuration())/1000;
       if(!(duration>0))throw Error('duration');
@@ -251,6 +351,22 @@ export function createPlayer({progress,ended,jump,failure,notify}){
       if(stream?.width&&stream?.height)$('resolution').textContent=stream.width+' × '+stream.height;
       clearTimeout(deadline);
       position=Math.max(0,Math.min(offset,duration-.1));
+      if(entry?.primed&&muted){
+        started=true;
+        if(position>0)await moveDecoder(p);
+      }else if(!autoplay&&poster&&stream){
+        busy('Preparando primeira imagem…');
+        try{
+          await firstFrame(p,position,valid);
+          if(!valid())return;
+          started=true;
+        }catch{
+          if(!valid())return;
+          close();
+          return load(source,offset,false,software,false);
+        }
+      }
+      if(!valid())return;
       ready=true;message('');$('overlay').hidden=false;size();buttons();progress(position,duration,false);
       interval=setInterval(()=>{
         if(!playing||loading||!valid())return;
@@ -283,7 +399,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
   $('sound').onclick=()=>{
     if(!ready||loading)return;
     muted=!muted;store('muted',muted);
-    if(started&&!muted&&!audioEnabled){
+    if(playing&&!muted&&!audioEnabled){
       notify('');
       return reopen(playing,preferSoftware,'Ativando o som…');
     }
@@ -330,6 +446,6 @@ export function createPlayer({progress,ended,jump,failure,notify}){
     lastTap=dir;tapTimer=setTimeout(()=>{lastTap=null},300);
     if(!playing&&!dir)toggle();else show();
   };
-  return {load,close,message,seek,show,stamp:t=>{$('clock').textContent=clock(t)},
+  return {load,close,message,seek,show,prepare,prepared,busy,stamp:t=>{$('clock').textContent=clock(t)},
     active:()=>playing,ready:()=>ready,position:()=>position};
 }

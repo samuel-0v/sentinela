@@ -1,5 +1,6 @@
+import { neighbour, receive } from './playback.js';
 import { RangeSource } from './media.js';
-import { createPlayer, pref, store } from './player.js?v=203';
+import { createPlayer, pref, store } from './player.js?v=210';
 import { localDate, clock, hm, shift, timeline, readClips, offsetAt } from './timeline.js';
 
   const clientId = '1085435801954-u0dkeqim6tvfvl1uaoi7p7rmag3ite6k.apps.googleusercontent.com';
@@ -99,6 +100,7 @@ function logout(message,forget=false){
 
 function fileSource(file){
   const ctrl=new AbortController();
+  let received=0;
   const url='https://www.googleapis.com/drive/v3/files/'+file.id+'?alt=media';
   async function download(start,end){
     const headers={Authorization:'Bearer '+token};
@@ -113,10 +115,14 @@ function fileSource(file){
         const res=await fetch(url,{headers,signal:attemptCtrl.signal,cache:'no-store',referrerPolicy:'no-referrer'});
         if(res.ok&&(start==null||res.status===206)){
           if(start==null){
-            const blob=await res.blob();
+            const blob=await receive(res,file.size,(bytes,total)=>{
+              if(media?.ctrl===ctrl)player.busy('Baixando arquivo',bytes,total);
+            });
             return {ok:true,blob:()=>blob};
           }
           const bytes=await res.arrayBuffer();
+          received+=bytes.byteLength;
+          if(media?.ctrl===ctrl&&!player.ready())player.busy('Lendo gravação',received);
           return {status:res.status,headers:res.headers,arrayBuffer:()=>bytes};
         }
         if(res.status<500||attempt)return res;
@@ -167,16 +173,21 @@ function failure(error){
   if(!whole&&file.size>0&&!['403','404','429'].includes(error.message))
     actions.push(['Abrir inteiro ('+Math.ceil(file.size/1e6)+' MB)',()=>original(false,true)]);
   player.message(messages[error.message]||'Falha na leitura do Original.',actions);
-  notify((error.code?'Original 2.0.2 · '+error.code+'. ':'')+'Você também pode escolher a prévia do Drive.');
+  notify((error.code?'Original 2.1 · '+error.code+'. ':'')+'Você também pode escolher a prévia do Drive.');
 }
 async function original(auto=false,whole=false){
   if(!selected||!token)return;
-  stopMedia();switchMode('original');notify('');
   const file=currentFile();
+  // At a continuous boundary keep the last few pages for an immediate rewind.
+  const previous=auto&&warm?.id===file.id&&warm.ahead&&media&&!media.whole&&
+    files[files.indexOf(file)-1]?.id===media.id ? media : null;
+  if(previous){media=null;player.close()}else stopMedia();
+  switchMode('original');notify('');
   if(warm?.id===file.id&&!warm.ctrl.signal.aborted){media=warm;warm=null}
   else {cancelWarm();media=fileSource(file)}
+  if(previous){warm=previous;warm.ahead=false}
   const job=media;job.whole=whole;
-  player.message(whole?'Baixando arquivo completo…':'Preparando gravação…');
+  if(!player.prepared(job.source))player.busy(whole?'Baixando arquivo completo…':'Preparando gravação…');
   let source=job.source;
   if(!(file.size>0)&&!whole)return failure(Error('no-range'));
   if(whole){
@@ -208,7 +219,7 @@ function choose(clip,t=clip.start,auto=false,keepPreview=false){
   const samePlayer=same&&player.ready();
   if(!same){save(true);watched=false;lastWrite=0}
   selected=clip;selectedCamera=camera.value;point=t;
-  if(warm&&clip.file.end-t>12000&&same)cancelWarm();
+  if(warm&&same&&(warm.ahead?clip.file.end-t>48000:t-clip.file.start>12000))cancelWarm();
   el('open').href='https://drive.google.com/file/d/'+clip.file.id+'/view';
   rail.move(t);highlight();notify('');
   if(keepPreview&&mode==='preview')preview();
@@ -227,14 +238,21 @@ function progress(seconds,duration,playing){
   player.stamp(point);rail.move(point);
   if(!playing)return;
   watched=true;save();
-  if(!warm&&duration-seconds<12&&!navigator.connection?.saveData){
-    const next=files[files.indexOf(file)+1];
-    if(next&&next.size>0&&Math.abs(next.start-file.end)<2500){
-      const candidate=warm=fileSource(next);
-      candidate.source.part(0).catch(()=>{if(warm===candidate)cancelWarm()});
-    }
-  }
+  const target=document.hidden?null:neighbour(files,file,seconds,duration,Number(el('speed').value),navigator.connection);
+  if(warm&&warm.id!==target?.file.id)cancelWarm();
+  if(!target||warm)return;
+  const job=warm=fileSource(target.file);
+  job.ahead=target.ahead;
+  const {source}=job;
+  const last=Math.floor((source.size-1)/source.chunk);
+  if(last<2)return; // Don't fetch an entire short recording speculatively.
+  // The previous file only needs its header and final seek index.
+  const load=target.ahead
+    ? player.prepare(source)
+    : Promise.all([source.part(0),source.part(last)]);
+  load.catch(()=>{if(warm===job)job.ctrl.abort()});
 }
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelWarm()});
 function jump(seconds){
   if(!selected||!player.ready())return;
   const t=point+seconds*1000;

@@ -123,3 +123,8 @@ aside h2{font-size:21px;letter-spacing:-.03em}
  #splash img{border-radius:22px}
  @keyframes dismiss{to{visibility:hidden;opacity:0}}
 }
+#loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#061720ed;color:#fff;display:grid;gap:10px;width:min(82%,310px);padding:14px 18px;border-radius:12px;font-size:14px;text-align:center;pointer-events:none}
+#loading progress{display:block;accent-color:#62e6cf;width:100%;height:6px;border:0;border-radius:4px;overflow:hidden;background:#34505d}
+#loading progress::-webkit-progress-bar{background:#34505d}
+#loading progress::-webkit-progress-value{background:#62e6cf}
+#loading progress::-moz-progress-bar{background:#62e6cf}

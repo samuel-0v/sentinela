@@ -8,7 +8,7 @@ test('Original mantém a posição e limita a recuperação a uma tentativa', as
   const elements = new Map();
   const element = () => ({
     classList: { add(){}, remove(){} }, style: {},
-    setAttribute(){}, removeAttribute(){}, addEventListener(){}, replaceChildren(){}
+    append(){}, remove(){}, setAttribute(){}, removeAttribute(){}, addEventListener(){}, replaceChildren(){}
   });
   const byId = id => {
     if (!elements.has(id)) elements.set(id,element());
@@ -26,6 +26,7 @@ test('Original mantém a posição e limita a recuperação a uma tentativa', as
     setVolume(){}
     setPlaybackRate(){}
     async play(options) {
+      this.events.firstVideoRendered?.();
       this.track=options;
       this.plays=(this.plays||0)+1;
       if (options.audio && failAudio) throw new TypeError('audio failed');
@@ -38,7 +39,7 @@ test('Original mantém a posição e limita a recuperação a uma tentativa', as
     async pause(){}
     async seek(t) { this.time=t; }
     async resume(){}
-    async destroy(){}
+    async destroy(){this.destroyed=true}
   }
   globalThis.document = {
     getElementById:byId, createElement:element, addEventListener(){},
@@ -112,5 +113,27 @@ test('Original mantém a posição e limita a recuperação a uma tentativa', as
     await first;
     assert.deepEqual(calls,[41000n,63000n]);
     assert.equal(player.position(),63);
+  });
+
+  await t.test('primeira imagem fica pausada e o bloco já preparado é reutilizado',async()=>{
+    player.close();
+    const ctrl=new AbortController();
+    const next={signal:ctrl.signal,loader(){return this}};
+    await player.prepare(next);
+    const prepared=instances.at(-1);
+    assert.equal(prepared.track.audio,false);
+    assert.equal(player.prepared(next),true);
+    assert.equal(prepared.plays,1);
+    await player.load(next,0,true);
+    assert.equal(instances.at(-1),prepared);
+    assert.equal(prepared.plays,2);
+    assert.equal(player.active(),true);
+    player.close();
+    assert.equal(prepared.destroyed,true);
+    await player.prepare(next);
+    const pending=instances.at(-1);
+    ctrl.abort();
+    assert.equal(pending.destroyed,true);
+    assert(!player.prepared(next));
   });
 });
