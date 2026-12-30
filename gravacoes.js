@@ -1,4 +1,4 @@
-import {recordingTools} from './exports.js?v=240';
+import {recordingTools} from './exports.js?v=250';
 import {mobilePlayer} from './mobile.js?v=230';
 import { calendar, recordingDate } from './calendar.js?v=220';
 import { neighbour, receive } from './playback.js';
@@ -24,8 +24,8 @@ function notify(text){
 const player=createPlayer({progress,ended,jump,failure,notify,changeCamera});
 const mobile=mobilePlayer(player,notify);
 const rail=timeline(el('timeline'),(clip,t)=>choose(clip,t,true),thumbnail);
-const actions=recordingTools({player,notify,fileSource,
-  current:()=>({file:currentFile(),time:point,camera:selectedCamera,mode}),
+const actions=recordingTools({player,notify,fileSource,listDay,
+  current:()=>({file:currentFile(),files,time:point,camera:selectedCamera,mode}),
   visit(id,t){
     const clip=id===selectedCamera&&day.value===localDate(t)&&clips.find(c=>c.start<=t&&t<c.end);
     if(clip)choose(clip,t,true);
@@ -213,7 +213,7 @@ function failure(error){
   if(!whole&&file.size>0&&!['403','404','429'].includes(error.message))
     actions.push(['Abrir inteiro ('+Math.ceil(file.size/1e6)+' MB)',()=>original(false,true)]);
   player.message(messages[error.message]||'Falha na leitura do Original.',actions);
-  notify((error.code?'Original 2.4 · '+error.code+'. ':'')+'Você também pode escolher a prévia do Drive.');
+  notify((error.code?'Original 2.5 · '+error.code+'. ':'')+'Você também pode escolher a prévia do Drive.');
 }
 async function original(auto=false,whole=false){
   if(!selected||!token)return;

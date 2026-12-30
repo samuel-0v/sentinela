@@ -34,11 +34,14 @@ function bytes(n,length=1){
   for(let i=length-1;i>=0;i--){result[i]=n%256;n=Math.floor(n/256)}
   return result;
 }
+function encodedSize(size){
+  let length=1;
+  while(size>=2**(7*length)-1)length++;
+  return bytes(2**(7*length)+size,length);
+}
 function element(id,...parts){
   const body=new Blob(parts);
-  let length=1;
-  while(body.size>=2**(7*length)-1)length++;
-  return new Blob([bytes(id),bytes(2**(7*length)+body.size,length),body]);
+  return new Blob([bytes(id),encodedSize(body.size),body]);
 }
 const uint=(id,n)=>element(id,bytes(n));
 function videoTrack(tracks){
@@ -70,7 +73,7 @@ function* blocks(segment){
     }
   }
 }
-export function trimMkv(input,from,to){
+function readPart(input,from,to){
   if(!Number.isFinite(from)||!Number.isFinite(to)||from<0||from>=to)throw Error('range');
   let header,segment,tracks,scale=1000000;
   for(const part of children(input)){
@@ -101,28 +104,84 @@ export function trimMkv(input,from,to){
     if(start!=null&&block.time>=start)frames.push(block);
   }
   if(!frames.length||start<0||!frames.some(b=>b.track===video&&b.time>=from))throw Error('empty');
-  const duration=new Uint8Array(8);
-  new DataView(duration.buffer).setFloat64(0,to-start);
-  const app=new TextEncoder().encode('Sentinela Web');
-  const info=element(0x1549a966,uint(0x2ad7b1,scale),element(0x4489,duration),element(0x4d80,app),element(0x5741,app));
-  const parts=[info,element(0x1654ae6b,tracks)],cues=[];
-  let pos=parts[0].size+parts[1].size,base,group=[];
-  function finish(){
-    if(!group.length)return;
-    const cluster=element(0x1f43b675,uint(0xe7,base),...group);
-    parts.push(cluster);pos+=cluster.size;group=[];
-  }
-  for(const {track,time,key,data,length} of frames){
-    const t=time-start;
-    if(track===video&&key){
-      finish();base=t;
-      cues.push(element(0xbb,uint(0xb3,t),element(0xb7,uint(0xf7,video),uint(0xf1,pos))));
+  return {start,header,tracks,video,frames};
+}
+
+// Track UIDs, names and language may differ across independent FFmpeg runs.
+// The decoder configuration, track numbers and audio/video parameters must match.
+function configuration(tracks){
+  const result=[];
+  for(const entry of children(tracks)){
+    if(entry.id!==0xae)continue;
+    for(const field of children(entry.data)){
+      if([0xd7,0x83,0x86,0x63a2,0xe0,0xe1,0x56aa,0x56bb,0x6d80].includes(field.id))
+        result.push(field.raw.slice());
     }
-    if(t-base>32767||t-base< -32768){finish();base=t}
-    const prefix=new Uint8Array(data.subarray(0,length+2));
-    new DataView(prefix.buffer).setInt16(length,t-base);
-    group.push(element(0xa3,prefix,data.subarray(length+2)));
   }
-  finish();parts.push(element(0x1c53bb6b,...cues));
-  return {start,blob:new Blob([header,element(0x18538067,...parts)],{type:'video/x-matroska'})};
+  return result;
+}
+function info(duration){
+  const value=new Uint8Array(8);
+  new DataView(value.buffer).setFloat64(0,duration);
+  const app=new TextEncoder().encode('Sentinela Web');
+  return element(0x1549a966,uint(0x2ad7b1,1000000),element(0x4489,value),element(0x4d80,app),element(0x5741,app));
+}
+
+// Only the current input buffer and finished clusters survive during an append.
+// Blob copies the bytes, so the next call can release the previous input.
+export function mkvWriter(){
+  let header,config,pos,first,duration=0;
+  const parts=[],cues=[];
+  function append(input,from,to){
+    const part=readPart(input,from,to);
+    const next=configuration(part.tracks);
+    if(!header){
+      header=new Blob([part.header]);config=next;first=part.start;
+      parts.push(element(0x1654ae6b,part.tracks));
+      pos=info(0).size+parts[0].size;
+    }else{
+      if(config.length!==next.length||config.some((field,i)=>
+        field.length!==next[i].length||field.some((v,j)=>v!==next[i][j])))throw Error('incompatible');
+      if(Math.abs(part.start-from)>500)throw Error('gap');
+    }
+    let base,group=[],lengthSum=0;
+    function finish(){
+      if(!group.length)return;
+      // Pack a cluster in one pass instead of allocating a Blob for every
+      // audio packet and video frame on a phone.
+      const payload=new Uint8Array(lengthSum),view=new DataView(payload.buffer);
+      let at=0;
+      for(const {data,length,size,relative} of group){
+        payload[at++]=0xa3;
+        payload.set(size,at);at+=size.length;
+        payload.set(data,at);view.setInt16(at+length,relative);at+=data.length;
+      }
+      lengthSum=0;
+      const cluster=element(0x1f43b675,uint(0xe7,base),payload);
+      parts.push(cluster);pos+=cluster.size;group=[];
+    }
+    for(const {track,time,key,data,length} of part.frames){
+      const t=duration+time-part.start;
+      if(track===part.video&&key){
+        finish();base=t;
+        cues.push(element(0xbb,uint(0xb3,t),element(0xb7,uint(0xf7,track),uint(0xf1,pos))));
+      }
+      if(t-base>32767||t-base< -32768){finish();base=t}
+      const size=encodedSize(data.length);
+      lengthSum+=1+size.length+data.length;
+      group.push({data,length,size,relative:t-base});
+    }
+    finish();duration+=to-part.start;
+  }
+  function result(){
+    if(!header)throw Error('empty');
+    const segment=element(0x18538067,info(duration),...parts,element(0x1c53bb6b,...cues));
+    return {start:first,blob:new Blob([header,segment],{type:'video/x-matroska'})};
+  }
+  return {append,result};
+}
+export function trimMkv(input,from,to){
+  const writer=mkvWriter();
+  writer.append(input,from,to);
+  return writer.result();
 }
