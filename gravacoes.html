@@ -14,8 +14,8 @@
 <link rel="stylesheet" href="site.css?v=20">
 <script defer src="theme.js?v=20"></script>
 <title>Gravações · Sentinela Web</title>
-<link rel="stylesheet" href="timeline.css?v=220">
-<script type="module" src="gravacoes.js?v=220"></script>
+<link rel="stylesheet" href="timeline.css?v=230">
+<script type="module" src="gravacoes.js?v=230"></script>
 </head><body class="recordings">
 <div id="splash" aria-hidden="true"><img width="96" height="96" alt="" src="icon-192.png">Sentinela Web</div>
 <header><div class="site-head"><a class="logo" href="index.html" aria-label="Sentinela Web, início"><svg viewBox="0 0 64 64" aria-hidden="true" fill="none"><circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="5" stroke-dasharray="36 6.41" stroke-dashoffset="-3.2"/><circle cx="32" cy="32" r="13" stroke="currentColor" stroke-width="8"/></svg>Sentinela <span>Web</span></a>
@@ -43,19 +43,23 @@
      <div id="surface"><div id="view"></div></div>
      <iframe hidden id="previewFrame" title="Prévia do Google Drive" allowfullscreen allow="fullscreen"></iframe>
      <div id="overlay">
-      <div class="hud"><time id="clock"></time><span id="resolution"></span></div>
+      <div class="hud"><time id="clock"></time><span id="cameraTitle"></span><span id="resolution"></span></div>
       <div class="transport"><button id="back" aria-label="Voltar 10 segundos">↶ 10</button><button id="toggle" aria-label="Reproduzir"></button><button id="forward" aria-label="Avançar 10 segundos">10 ↷</button></div>
       <div class="tools"><button id="sound" aria-label="Ativar som"></button>
       <select aria-label="Velocidade" id="speed"><option value=".5">0,5×</option><option value="1">1×</option><option value="1.5">1,5×</option><option value="2">2×</option><option value="4">4×</option></select>
       <button id="zoom" aria-label="Zoom digital">1×</button>
+      <button id="pip" hidden aria-label="Abrir janela flutuante"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor"/></svg></button>
+      <button id="railToggle" hidden aria-label="Linha do tempo" aria-expanded="false" aria-controls="railTray"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h20M2 16h20M5 8v4m4-4v2m6-2v2m4-2v4M12 4v16"/></svg></button>
       <button id="full" aria-label="Tela cheia"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button></div>
      </div>
+     <div id="railTray" hidden><button id="hideRail" aria-label="Ocultar linha do tempo">×</button></div>
+     <div id="notice" role="status" hidden></div>
      <div id="loading" hidden role="status"><span></span><progress aria-label="Progresso da leitura" max="1"></progress></div>
      <div id="hint" role="status"></div>
     </div>
     <div class="source"><div class="modes"><button id="original">Original</button><button id="preview">Prévia do Drive</button></div><a id="open" target="_blank" rel="noopener noreferrer">Abrir no Drive ↗</a></div>
     <p id="info" role="status"></p>
-    <div id="timeline"></div>
+    <div id="railDock"><div id="timeline"></div></div>
     <div class="resume"><label><input type="checkbox" id="remember"> Salvar onde parei</label><button id="continue" hidden></button></div>
    </div>
    <aside><h2>Horários</h2><small>Horário de Brasília</small><nav aria-label="Escolher horário" id="times"></nav></aside>

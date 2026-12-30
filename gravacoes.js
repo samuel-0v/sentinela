@@ -1,7 +1,8 @@
+import {mobilePlayer} from './mobile.js?v=230';
 import { calendar, recordingDate } from './calendar.js?v=220';
 import { neighbour, receive } from './playback.js';
 import { RangeSource } from './media.js';
-import { createPlayer, pref, store } from './player.js?v=220';
+import { createPlayer, pref, store } from './player.js?v=230';
 import { localDate, clock, hm, shift, timeline, readClips, offsetAt } from './timeline.js?v=220';
 
   const clientId = '1085435801954-u0dkeqim6tvfvl1uaoi7p7rmag3ite6k.apps.googleusercontent.com';
@@ -10,8 +11,17 @@ import { localDate, clock, hm, shift, timeline, readClips, offsetAt } from './ti
 const camera=el('camera'), day=el('day'), remember=el('remember');
 day.value=day.max=localDate(Date.now());
 const status=text=>{el(el('gate').hidden?'status':'loginStatus').textContent=text};
-const notify=text=>{el('info').textContent=text};
-const player=createPlayer({progress,ended,jump,failure,notify});
+let noticeTimer;
+function notify(text){
+  el('info').textContent=text;
+  const notice=el('notice');
+  clearTimeout(noticeTimer);
+  notice.hidden=!text||!mobile.expanded();
+  notice.textContent=notice.hidden?'':text;
+  if(!notice.hidden)noticeTimer=setTimeout(()=>notice.hidden=true,3500);
+}
+const player=createPlayer({progress,ended,jump,failure,notify,changeCamera});
+const mobile=mobilePlayer(player,notify);
 const rail=timeline(el('timeline'),(clip,t)=>choose(clip,t,true),thumbnail);
 const picker=calendar(el('pickDay'),day,camera,availableDays,()=>loadDay(true));
 let token, client, expiry, request, refreshTimer;
@@ -47,18 +57,19 @@ function cancelWarm(){warm?.ctrl.abort();warm=null}
 function stopMedia(){
   media?.ctrl.abort();media=null;player.close();
 }
-function clearPlayer(cross=false){
+function clearPlayer(cross=false,switching=false){
+  mobile.closePip();el('cameraTitle').textContent='';
   save(true);stopMedia();cancelWarm();selected=null;point=undefined;watched=false;
   el('clock').textContent='';
   el('continue').hidden=true;el('continue').textContent='';el('continue').onclick=null;
-  files=[];clips=[];rail.clear();el('screen').hidden=!cross;
+  files=[];clips=[];rail.clear();el('screen').hidden=!cross&&!switching;
+  if(switching)player.message('Abrindo outra câmera…');
   if(cross)player.message('Consultando o próximo dia…');
   el('times').replaceChildren();el('open').removeAttribute('href');notify('');
-  if(!cross)exitFull();
+  if(!cross&&!switching)exitFull();
 }
 function exitFull(){
-  el('stage').classList.remove('expanded');
-  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  mobile.reset();
 }
 function logout(message,forget=false){
   request?.abort();clearTimeout(expiry);clearTimeout(refreshTimer);
@@ -186,7 +197,7 @@ function failure(error){
   if(!whole&&file.size>0&&!['403','404','429'].includes(error.message))
     actions.push(['Abrir inteiro ('+Math.ceil(file.size/1e6)+' MB)',()=>original(false,true)]);
   player.message(messages[error.message]||'Falha na leitura do Original.',actions);
-  notify((error.code?'Original 2.2 · '+error.code+'. ':'')+'Você também pode escolher a prévia do Drive.');
+  notify((error.code?'Original 2.3 · '+error.code+'. ':'')+'Você também pode escolher a prévia do Drive.');
 }
 async function original(auto=false,whole=false){
   if(!selected||!token)return;
@@ -234,6 +245,7 @@ function choose(clip,t=clip.start,auto=false,keepPreview=false){
   selected=clip;selectedCamera=camera.value;point=t;
   if(warm&&same&&(warm.ahead?clip.file.end-t>48000:t-clip.file.start>12000))cancelWarm();
   el('open').href='https://drive.google.com/file/d/'+clip.file.id+'/view';
+  el('cameraTitle').textContent=camera.selectedOptions[0].textContent;
   rail.move(t,true);highlight();notify('');
   if(keepPreview&&mode==='preview')preview();
   else if(samePlayer){player.message('');player.seek(offsetAt(clip,t),auto)}
@@ -286,7 +298,7 @@ function ended(){
     }
   }else if(day.value<localDate(Date.now())&&!movingDay){
     day.value=shift(day.value,1);loadDay(true,last,true,true);
-  }else notify('Fim das gravações disponíveis.');
+  }else {mobile.closePip();notify('Fim das gravações disponíveis.')}
 }
 function renderList(){
   const list=el('times');
@@ -337,10 +349,15 @@ async function listDay(date,id,signal){
   }while(params.pageToken&&!signal.aborted);
   return rows.sort((a,b)=>a.start-b.start);
 }
-async function loadDay(reset=false,target,auto=false,cross=false){
+function changeCamera(direction){
+  if(!selected||camera.length<2||!player.ready())return;
+  camera.selectedIndex=(camera.selectedIndex+direction+camera.length)%camera.length;
+  return loadDay(true,point,player.active(),false,true);
+}
+async function loadDay(reset=false,target,auto=false,cross=false,switching=false){
   if(el('archive').hidden)return;
   clearTimeout(refreshTimer);request?.abort();
-  if(reset)clearPlayer(cross);
+  if(reset)clearPlayer(cross,switching);
   if(!selected&&!cross)resumeButton();
   const date=day.value,id=camera.value;
   day.max=localDate(Date.now());picker.sync();
@@ -379,7 +396,7 @@ async function loadDay(reset=false,target,auto=false,cross=false){
     status(name+' · '+files.length+(files.length===1?' gravação':' gravações'));
   }catch(e){
     if(signal.aborted)return;
-    if(cross)clearPlayer();
+    if(cross||switching)clearPlayer();
     if(e.message==='401')logout('Sessão expirada. Entre novamente.');
     else status('Não foi possível consultar o Drive. Nova tentativa em um minuto.');
   }finally{

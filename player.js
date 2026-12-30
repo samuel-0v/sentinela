@@ -1,3 +1,4 @@
+import {swipeDirection} from './mobile.js?v=230';
 import {screenAwake} from './playback.js';
 import {clock} from './timeline.js?v=220';
 
@@ -48,7 +49,7 @@ async function rate(p,n){
     p.VideoDecoderThread.setPlayRate(p.taskId,hasAudio?4:2),
     hasAudio?audio.setPlayTempo(p.taskId,4):null]);
 }
-export function createPlayer({progress,ended,jump,failure,notify}){
+export function createPlayer({progress,ended,jump,failure,notify,changeCamera}){
   const stage=$('stage'),surface=$('surface'),view=$('view'),hint=$('hint'),speed=$('speed');
   const awake=screenAwake(document,globalThis.navigator?.wakeLock);
   const loadingBox=$('loading');
@@ -91,6 +92,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
   }
   function buttons(){
     awake(playing);
+    controls.onDisplayChange?.();
     $('toggle').innerHTML=svg(playing?'pause':'play');
     $('toggle').setAttribute('aria-label',playing?'Pausar':'Reproduzir');
     $('sound').innerHTML=svg(muted?'mute':'sound');
@@ -436,13 +438,8 @@ export function createPlayer({progress,ended,jump,failure,notify}){
   };
   speed.onchange=()=>{store('speed',Number(speed.value));applySpeed();show()};
   $('zoom').onclick=()=>{scale(zoom>=4?1:Math.floor(zoom)+1);show()};
-  $('full').onclick=async()=>{
-    if(document.fullscreenElement)return document.exitFullscreen();
-    if(document.fullscreenEnabled)try{await stage.requestFullscreen();return}catch{}
-    stage.classList.toggle('expanded');
-  };
   document.addEventListener('keydown',e=>{
-    if(e.key==='Escape')stage.classList.remove('expanded');
+    if(e.target.closest('[role=slider],dialog'))return;
     if(!ready||e.target.closest('button,input,select,iframe')||e.altKey||e.ctrlKey||e.metaKey)return;
     if(e.key===' '){e.preventDefault();toggle()}
     if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();jump(e.key==='ArrowRight'?10:-10)}
@@ -466,7 +463,13 @@ export function createPlayer({progress,ended,jump,failure,notify}){
   surface.onpointercancel=()=>{pointers.clear();gesture=null};
   surface.onpointerup=e=>{
     pointers.delete(e.pointerId);
-    if(!gesture||gesture.gap||Math.hypot(e.x-gesture.x,e.y-gesture.y)>10)return;
+    if(!gesture||gesture.gap)return;
+    const dx=e.x-gesture.x,dy=e.y-gesture.y;
+    const direction=swipeDirection(dx,dy,surface.clientWidth,zoom);
+    if(direction&&e.pointerType==='touch'){
+      clearTimeout(tapTimer);lastTap=null;changeCamera?.(direction);return;
+    }
+    if(Math.hypot(dx,dy)>10)return;
     const side=(e.x-surface.getBoundingClientRect().left)/surface.clientWidth;
     const dir=side<.35?-1:side>.65?1:0;
     clearTimeout(tapTimer);
@@ -474,6 +477,9 @@ export function createPlayer({progress,ended,jump,failure,notify}){
     lastTap=dir;tapTimer=setTimeout(()=>{lastTap=null},300);
     if(!playing&&!dir)toggle();else show();
   };
-  return {load,close,message,seek,show,prepare,prepared,busy,thumbnail,stamp:t=>{$('clock').textContent=clock(t)},
+  const controls={load,close,message,seek,show,prepare,prepared,busy,thumbnail,
+    display:()=>player?.video||activeBox?.querySelector?.('video,canvas'),
+    stamp:t=>{$('clock').textContent=clock(t)},
     active:()=>playing,ready:()=>ready,position:()=>position};
+  return controls;
 }
