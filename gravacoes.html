@@ -14,8 +14,8 @@
 <link rel="stylesheet" href="site.css?v=20">
 <script defer src="theme.js?v=20"></script>
 <title>Gravações · Sentinela Web</title>
-<link rel="stylesheet" href="timeline.css?v=230">
-<script type="module" src="gravacoes.js?v=230"></script>
+<link rel="stylesheet" href="timeline.css?v=240">
+<script type="module" src="gravacoes.js?v=240"></script>
 </head><body class="recordings">
 <div id="splash" aria-hidden="true"><img width="96" height="96" alt="" src="icon-192.png">Sentinela Web</div>
 <header><div class="site-head"><a class="logo" href="index.html" aria-label="Sentinela Web, início"><svg viewBox="0 0 64 64" aria-hidden="true" fill="none"><circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="5" stroke-dasharray="36 6.41" stroke-dashoffset="-3.2"/><circle cx="32" cy="32" r="13" stroke="currentColor" stroke-width="8"/></svg>Sentinela <span>Web</span></a>
@@ -34,6 +34,7 @@
     <div class="dates"><button id="today">Hoje</button><button id="yesterday">Ontem</button>
     <input type="date" id="day" hidden>
     <button id="pickDay" aria-haspopup="dialog"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></button></div>
+    <button class="icon" id="favorites" aria-label="Favoritos" title="Favoritos" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.9 5.9 6.5 1-4.7 4.5 1.1 6.5-5.8-3-5.8 3 1.1-6.5-4.7-4.5 6.5-1Z"/></svg></button>
     <button class="icon" id="refresh" aria-label="Atualizar"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg></button>
   </div>
   <div id="emptyResume"></div>
@@ -60,6 +61,12 @@
     <div class="source"><div class="modes"><button id="original">Original</button><button id="preview">Prévia do Drive</button></div><a id="open" target="_blank" rel="noopener noreferrer">Abrir no Drive ↗</a></div>
     <p id="info" role="status"></p>
     <div id="railDock"><div id="timeline"></div></div>
+    <div class="exports" role="group" aria-label="Ações da gravação">
+     <button id="photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>Foto</button>
+     <button id="favorite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h12v17l-6-4Z"/></svg>Marcar</button>
+     <button id="cut"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 12M8 16 20 4"/></svg>Recortar</button>
+     <button id="download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Baixar</button>
+    </div>
     <div class="resume"><label><input type="checkbox" id="remember"> Salvar onde parei</label><button id="continue" hidden></button></div>
    </div>
    <aside><h2>Horários</h2><small>Horário de Brasília</small><nav aria-label="Escolher horário" id="times"></nav></aside>

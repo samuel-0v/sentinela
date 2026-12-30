@@ -210,3 +210,31 @@ aside h2{font-size:21px;letter-spacing:-.03em}
   #stage:not(.expanded):not(:fullscreen){height:min(72dvh,56.25vw)}
   #railTray .feedback:not(:empty){font-size:12px}
 }
+
+.exports{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:10px 0;border-block:1px solid var(--line);padding-block:5px}
+.exports button{gap:6px;padding:5px 0;font-size:14px}
+.exports svg{color:var(--accent)}
+.exports button:enabled:hover,.savedRow button:hover{background:var(--tint)}
+#favorites.hasMarks svg{fill:var(--accent);color:var(--accent)}
+#recordTool{width:min(94vw,420px);max-height:92dvh;background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:14px 18px 20px;overscroll-behavior:contain}
+#recordTool::backdrop{background:#03141c99}
+#recordTool h2{font-size:21px;letter-spacing:-.04em;margin:6px 0 12px}
+#recordTool p{font-size:14px;color:var(--soft);margin:8px 0;overflow-wrap:anywhere}
+#recordTool .dismiss{float:right;font-size:24px;width:44px;margin:-3px -8px 0 0}
+#recordTool .action{margin-top:10px;width:100%;min-height:46px;font-size:16px}
+#recordTool a.action:hover{color:var(--onAction)}
+#recordTool .range{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+#recordTool label{font-size:14px;min-width:0}
+#recordTool input{display:block;width:100%;font-size:16px;border:1px solid var(--line);height:46px;margin-top:4px;padding:0 6px}
+#recordTool img{display:block;width:100%;border-radius:10px}
+#recordTool progress{width:100%;accent-color:var(--accent)}
+.savedRow{display:flex;align-items:center;gap:4px;border-top:1px solid var(--line)}
+.savedRow button:first-child{flex:1;display:block;text-align:left;font-size:15px;overflow-wrap:anywhere;padding:10px 4px}
+.savedRow button:last-child{color:var(--accent);font-size:14px}
+@media(max-width:720px){
+ .filters{grid-template-columns:minmax(0,1fr) 44px 44px}
+ #favorites{grid-row:1;grid-column:2}
+ #refresh{grid-column:3}
+ .exports button{flex-direction:column;gap:3px;font-size:13px}
+ .exports svg{width:20px;height:20px}
+}

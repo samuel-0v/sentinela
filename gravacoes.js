@@ -1,8 +1,9 @@
+import {recordingTools} from './exports.js?v=240';
 import {mobilePlayer} from './mobile.js?v=230';
 import { calendar, recordingDate } from './calendar.js?v=220';
 import { neighbour, receive } from './playback.js';
 import { RangeSource } from './media.js';
-import { createPlayer, pref, store } from './player.js?v=230';
+import { createPlayer, pref, store } from './player.js?v=240';
 import { localDate, clock, hm, shift, timeline, readClips, offsetAt } from './timeline.js?v=220';
 
   const clientId = '1085435801954-u0dkeqim6tvfvl1uaoi7p7rmag3ite6k.apps.googleusercontent.com';
@@ -23,6 +24,18 @@ function notify(text){
 const player=createPlayer({progress,ended,jump,failure,notify,changeCamera});
 const mobile=mobilePlayer(player,notify);
 const rail=timeline(el('timeline'),(clip,t)=>choose(clip,t,true),thumbnail);
+const actions=recordingTools({player,notify,fileSource,
+  current:()=>({file:currentFile(),time:point,camera:selectedCamera,mode}),
+  visit(id,t){
+    const clip=id===selectedCamera&&day.value===localDate(t)&&clips.find(c=>c.start<=t&&t<c.end);
+    if(clip)choose(clip,t,true);
+    else{
+      camera.value=id;day.value=localDate(t);
+      loadDay(true,t,true);
+    }
+    el('archive').scrollIntoView();
+  }
+});
 const picker=calendar(el('pickDay'),day,camera,availableDays,()=>loadDay(true));
 let token, client, expiry, request, refreshTimer;
 let selected,clips=[],files=[],media,warm,point,mode='original',lastWrite=0,watched=false;
@@ -74,6 +87,7 @@ function exitFull(){
 function logout(message,forget=false){
   request?.abort();clearTimeout(expiry);clearTimeout(refreshTimer);
   token=null;picker.clear();clearPlayer();camera.replaceChildren();
+  actions.reset(forget);
   if(forget)store('marks',null);
   el('archive').hidden=el('exit').hidden=true;
   el('status').textContent='';day.value=day.max=localDate(Date.now());
@@ -121,7 +135,7 @@ async function thumbnail(clip,t,host,signal){
   if(active)for(const [key,page] of active.source.cache)job.source.cache.set(key,page);
   await player.thumbnail(job.source,offsetAt(clip,t),host,signal);
 }
-function fileSource(file,previewOnly=false){
+function fileSource(file,previewOnly=false,report){
   const ctrl=new AbortController();
   let received=0,reads=0;
   const url='https://www.googleapis.com/drive/v3/files/'+file.id+'?alt=media';
@@ -140,6 +154,7 @@ function fileSource(file,previewOnly=false){
         if(res.ok&&(start==null||res.status===206)){
           if(start==null){
             const blob=await receive(res,file.size,(bytes,total)=>{
+              report?.(bytes,total);
               if(media?.ctrl===ctrl)player.busy('Baixando arquivo',bytes,total);
             });
             return {ok:true,blob:()=>blob};
@@ -160,6 +175,7 @@ function fileSource(file,previewOnly=false){
 }
 function switchMode(next){
   mode=next;
+  el('photo').disabled=el('favorite').disabled=next==='preview';
   el('original').setAttribute('aria-pressed',String(next==='original'));
   el('preview').setAttribute('aria-pressed',String(next==='preview'));
 }
@@ -197,7 +213,7 @@ function failure(error){
   if(!whole&&file.size>0&&!['403','404','429'].includes(error.message))
     actions.push(['Abrir inteiro ('+Math.ceil(file.size/1e6)+' MB)',()=>original(false,true)]);
   player.message(messages[error.message]||'Falha na leitura do Original.',actions);
-  notify((error.code?'Original 2.3 · '+error.code+'. ':'')+'Você também pode escolher a prévia do Drive.');
+  notify((error.code?'Original 2.4 · '+error.code+'. ':'')+'Você também pode escolher a prévia do Drive.');
 }
 async function original(auto=false,whole=false){
   if(!selected||!token)return;
@@ -424,6 +440,7 @@ async function loadDay(reset=false,target,auto=false,cross=false,switching=false
       if (signal.aborted) return;
       el('gate').hidden = true;
       el('exit').hidden = el('archive').hidden = false;
+      actions.update();
       await loadDay();
     } catch {
       if (!signal.aborted) logout('Não foi possível confirmar a conta. Tente novamente.');

@@ -246,6 +246,17 @@ export function createPlayer({progress,ended,jump,failure,notify,changeCamera}){
         return new URL('libmedia/'+name+'.wasm',location.href).href;
       }
     });
+    // WebGL normally discards the last frame after compositing. Keep it
+    // readable for a paused photo, only on this player's own canvas.
+    if(typeof p.createCanvas==='function'&&host===view){
+      const create=p.createCanvas.bind(p);
+      p.createCanvas=()=>{
+        const canvas=create(),context=canvas.getContext.bind(canvas);
+        canvas.getContext=(kind,options)=>context(kind,kind.includes('webgl')
+          ?{...options,preserveDrawingBuffer:true}:options);
+        return canvas;
+      };
+    }
     host.append(container);
     return {p,container};
   }
