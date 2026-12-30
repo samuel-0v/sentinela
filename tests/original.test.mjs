@@ -15,7 +15,7 @@ test('Original mantém a posição e limita a recuperação a uma tentativa', as
     return elements.get(id);
   };
   const instances = [];
-  let failSoftware = false;
+  let failSoftware = false, failAudio = false;
   class Decoder {
     constructor(options) { this.options=options; this.events={}; instances.push(this); }
     on(event,fn) { this.events[event]=fn; }
@@ -25,12 +25,17 @@ test('Original mantém a posição e limita a recuperação a uma tentativa', as
     resize(){}
     setVolume(){}
     setPlaybackRate(){}
-    async play() {
+    async play(options) {
+      this.track=options;
+      this.plays=(this.plays||0)+1;
+      if (options.audio && failAudio) throw new TypeError('audio failed');
+      if (failAudio) return;
       if (this.options.enableHardware || failSoftware) {
         this.events.error();
         throw Error('decoder');
       }
     }
+    async pause(){}
     async seek(t) { this.time=t; }
     async resume(){}
     async destroy(){}
@@ -43,7 +48,7 @@ test('Original mantém a posição e limita a recuperação a uma tentativa', as
   globalThis.ResizeObserver=class { observe(){} };
   const source={loader(){return this}};
   const failures=[];
-  const player=createPlayer({progress(){},failure(e){failures.push(e.message);player.close()}});
+  const player=createPlayer({progress(){},notify(){},failure(e){failures.push(e.message);player.close()}});
   t.after(()=>{player.close();delete globalThis.window;delete globalThis.document;delete globalThis.ResizeObserver});
   for (failSoftware of [false,true]) {
     instances.length=0;
@@ -54,12 +59,31 @@ test('Original mantém a posição e limita a recuperação a uma tentativa', as
     assert.equal(instances.length,2);
     const [first,retry]=instances;
     assert.equal(retry.source,source);
+    assert.equal(retry.track.audio,false);
     assert.equal(retry.options.enableWebCodecs,false);
     assert.equal(retry.options.checkUseMSE(),false);
     first.events.error(); // late callback from a discarded session
     assert.equal(player.active(),!failSoftware);
-    if (!failSoftware) assert.equal(retry.time,62000n);
+    if (!failSoftware) {
+      assert.equal(retry.time,62000n);
+      await byId('toggle').onclick();
+      await byId('toggle').onclick();
+      assert.equal(retry.plays,2);
+    }
     assert.deepEqual(failures,failSoftware?['decode']:[]);
     player.close();
   }
+
+  await t.test('reativa o vídeo na mesma posição se a trilha de áudio falhar',async()=>{
+    instances.length=failures.length=0;
+    failAudio=true;
+    await player.load(source,42,true);
+    assert.equal(instances[0].track.audio,false);
+    byId('sound').onclick();
+    await tick();
+    assert.deepEqual(instances.map(p=>p.track.audio),[false,true,false]);
+    assert.equal(instances[2].time,42000n);
+    assert.equal(player.active(),true);
+    assert.deepEqual(failures,[]);
+  });
 });

@@ -1,5 +1,5 @@
 import { RangeSource } from './media.js';
-import { createPlayer, pref, store } from './player.js?v=201';
+import { createPlayer, pref, store } from './player.js?v=202';
 import { localDate, clock, hm, shift, timeline, readClips, offsetAt } from './timeline.js';
 
   const clientId = '1085435801954-u0dkeqim6tvfvl1uaoi7p7rmag3ite6k.apps.googleusercontent.com';
@@ -167,7 +167,7 @@ function failure(error){
   if(!whole&&file.size>0&&!['403','404','429'].includes(error.message))
     actions.push(['Abrir inteiro ('+Math.ceil(file.size/1e6)+' MB)',()=>original(false,true)]);
   player.message(messages[error.message]||'Falha na leitura do Original.',actions);
-  notify('A prévia do Drive está disponível no botão abaixo.');
+  notify((error.code?'Original 2.0.2 · '+error.code+'. ':'')+'Você também pode escolher a prévia do Drive.');
 }
 async function original(auto=false,whole=false){
   if(!selected||!token)return;

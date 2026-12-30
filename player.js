@@ -40,13 +40,23 @@ async function rate(p,n){
   const audio=window.AVPlayer.AudioRenderThread;
   if(!p.VideoRenderThread?.setPlayRate||!p.VideoDecoderThread?.setPlayRate||
      (p.getSelectedAudioStreamId()>=0&&!audio?.setPlayTempo))throw Error('rate');
+  // Without an audio clock, the decoder's 4× frame discard can overshoot.
+  // The renderer controls the clock. Keep normal frame selection for video only.
+  const hasAudio=p.getSelectedAudioStreamId()>=0;
   await Promise.all([p.VideoRenderThread.setPlayRate(p.taskId,4),
-    p.VideoDecoderThread.setPlayRate(p.taskId,4),
-    p.getSelectedAudioStreamId()>=0?audio.setPlayTempo(p.taskId,4):null]);
+    p.VideoDecoderThread.setPlayRate(p.taskId,hasAudio?4:2),
+    hasAudio?audio.setPlayTempo(p.taskId,4):null]);
 }
 export function createPlayer({progress,ended,jump,failure,notify}){
   const stage=$('stage'),surface=$('surface'),view=$('view'),hint=$('hint'),speed=$('speed');
-  let decoderFailure,preferSoftware=false;
+  const android=/Android/i.test(globalThis.navigator?.userAgent||'');
+  let decoderFailure,preferSoftware=false,reopen,audioEnabled=false;
+  // Expose only stable, local codes. Decoder messages can include private URLs.
+  function diagnostic(step,error){
+    const names=['TypeError','RangeError','InvalidStateError','NotSupportedError','AbortError','CompileError','RuntimeError','NetworkError'];
+    const i=names.indexOf(error?.name);
+    return step+(i<0?'':String(i+1));
+  }
   let player,session=0,playing=false,ready=false,started=false,loading=false,finished=false;
   let position=0,duration=0,interval,fade,deadline,muted=pref('muted',true);
   let zoom=1,x=0,y=0,gesture,tapTimer,lastTap;
@@ -75,7 +85,7 @@ export function createPlayer({progress,ended,jump,failure,notify}){
   }
   function close(){
     session++;clearInterval(interval);clearTimeout(deadline);clearTimeout(tapTimer);clearTimeout(fade);
-    decoderFailure=null;lastTap=gesture=null;pointers.clear();
+    decoderFailure=reopen=null;audioEnabled=false;lastTap=gesture=null;pointers.clear();
     const old=player;player=null;
     if(old)old.destroy().catch(()=>{});
     view.replaceChildren();scale(1);playing=ready=started=loading=finished=false;
@@ -117,28 +127,42 @@ export function createPlayer({progress,ended,jump,failure,notify}){
     const p=player;
     const wantPlay=!playing;
     loading=true;
-    if(wantPlay)deadline=setTimeout(()=>{if(p===player)decoderFailure('start',true)},30000);
+    let step='P';
+    if(wantPlay)deadline=setTimeout(()=>{if(p===player)decoderFailure('start',true,step+'T')},20000);
     try{
       if(playing){await p.pause();if(p!==player)return;playing=false}
       else{
         if(finished){position=0;started=false;finished=false}
         if(!started){
-          p.setVolume(muted?0:1);
-          await p.play();
+          // Volume zero still starts the entire audio decoder and AudioWorklet.
+          // Omit the track on mute, then reopen at the same position on demand.
+          audioEnabled=!muted;
+          await p.play({video:true,audio:audioEnabled,subtitle:false});
           if(p!==player)return;
           started=true;
+          step='S';
           if(position>0)await p.seek(BigInt(Math.round(position*1000)));
+        }else{
+          // AVPlayer.play unpauses the renderer. resume only unlocks audio.
+          await p.play({video:true,audio:audioEnabled,subtitle:false});
         }
         if(p!==player)return;
-        await p.resume();
+        step='A';
+        if(audioEnabled){
+          p.setVolume(muted?0:1);
+          await p.resume();
+        }else if(p.video){
+          p.video.muted=true;
+          if(p.video.paused)await p.video.play();
+        }
         if(p!==player)return;
-        p.setVolume(muted?0:1);playing=true;await applySpeed();
+        step='V';playing=true;await applySpeed();
       }
       if(p===player)buttons();
     }catch(e){
       if(p!==player)return;
-      if(e?.name==='NotAllowedError'){playing=false;buttons();notify('Toque em reproduzir para continuar.')}
-      else decoderFailure('start',wantPlay);
+      if(e?.name==='NotAllowedError'&&!audioEnabled){playing=false;buttons();notify('Toque em reproduzir para continuar.')}
+      else decoderFailure('start',wantPlay,diagnostic(step,e));
     }finally{if(p===player){clearTimeout(deadline);loading=false}}
   }
   async function load(source,offset,autoplay,software=preferSoftware){
@@ -147,13 +171,25 @@ export function createPlayer({progress,ended,jump,failure,notify}){
     const fail=e=>{if(valid())failure(e)};
     // Decoder failures can happen after a successful MKV probe. Reopen the
     // same source with its range cache, keeping the user's selected offset.
-    decoderFailure=(reason,resume)=>{
+    reopen=(resume,useSoftware,text)=>{
       if(!valid())return;
-      if(software){preferSoftware=false;return fail(Error(reason))}
       const at=ready?position:offset;
       close();
-      message('Tentando o Original em modo compatível…');
-      void load(source,at,resume,true);
+      message(text);
+      void load(source,at,resume,useSoftware);
+    };
+    decoderFailure=(reason,resume,code='D')=>{
+      if(!valid())return;
+      if(audioEnabled&&!muted){
+        muted=true;
+        notify('Tentando reproduzir sem áudio.');
+        return reopen(resume,software,'Retomando sem áudio…');
+      }
+      if(software){
+        preferSoftware=false;
+        return fail(Object.assign(Error(reason),{code}));
+      }
+      reopen(resume,true,'Tentando o Original em modo compatível…');
     };
     deadline=setTimeout(()=>fail(Error('timeout')),45000);
     try{
@@ -162,7 +198,8 @@ export function createPlayer({progress,ended,jump,failure,notify}){
       const container=document.createElement('div');
       container.style.width=container.style.height='100%';view.replaceChildren(container);
       const p=player=new AV({container,enableWorker:false,enableWebGPU:false,enableWebCodecs:!software,enableHardware:!software,
-        ...(software?{checkUseMSE:()=>false}:{}),
+        // The library checks support for the exact codecs before calling this.
+        ...(software||android?{checkUseMSE:()=>!software}:{}),
         getWasm(type,codecId,media){
           const name=type==='decoder'?(media===0?'hevc':'aac'):type==='resampler'?'resample':'stretchpitch';
           return new URL('libmedia/'+name+'.wasm',location.href).href;
@@ -202,7 +239,16 @@ export function createPlayer({progress,ended,jump,failure,notify}){
   $('toggle').onclick=toggle;
   $('back').onclick=()=>jump(-10);
   $('forward').onclick=()=>jump(10);
-  $('sound').onclick=()=>{muted=!muted;store('muted',muted);player?.setVolume(muted?0:1);buttons()};
+  $('sound').onclick=()=>{
+    if(!ready||loading)return;
+    muted=!muted;store('muted',muted);
+    if(started&&!muted&&!audioEnabled){
+      notify('');
+      return reopen(playing,preferSoftware,'Ativando o som…');
+    }
+    if(audioEnabled)player.setVolume(muted?0:1);
+    buttons();
+  };
   speed.onchange=()=>{store('speed',Number(speed.value));applySpeed();show()};
   $('zoom').onclick=()=>{scale(zoom>=4?1:Math.floor(zoom)+1);show()};
   $('full').onclick=async()=>{
