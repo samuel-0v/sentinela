@@ -73,7 +73,7 @@ function* blocks(segment){
     }
   }
 }
-function readPart(input,from,to){
+function readPart(input,from,to,continuation){
   if(!Number.isFinite(from)||!Number.isFinite(to)||from<0||from>=to)throw Error('range');
   let header,segment,tracks,scale=1000000;
   for(const part of children(input)){
@@ -98,6 +98,9 @@ function readPart(input,from,to){
       if(videoEnded)continue;
     }
     if(block.time>=to)continue;
+    // Only the first cut can rewind. Later joins must never replay an
+    // already exported instant, even if the overlap ends between keyframes.
+    if(continuation&&block.time<from)continue;
     if(block.track===video&&block.key&&(start==null||block.time<=from)){
       start=block.time;frames=[];
     }
@@ -133,7 +136,7 @@ export function mkvWriter(){
   let header,config,pos,first,duration=0;
   const parts=[],cues=[];
   function append(input,from,to){
-    const part=readPart(input,from,to);
+    const part=readPart(input,from,to,!!header);
     const next=configuration(part.tracks);
     if(!header){
       header=new Blob([part.header]);config=next;first=part.start;
@@ -142,7 +145,6 @@ export function mkvWriter(){
     }else{
       if(config.length!==next.length||config.some((field,i)=>
         field.length!==next[i].length||field.some((v,j)=>v!==next[i][j])))throw Error('incompatible');
-      if(Math.abs(part.start-from)>500)throw Error('gap');
     }
     let base,group=[],lengthSum=0;
     function finish(){
@@ -172,11 +174,12 @@ export function mkvWriter(){
       group.push({data,length,size,relative:t-base});
     }
     finish();duration+=to-part.start;
+    return part.start;
   }
   function result(){
     if(!header)throw Error('empty');
     const segment=element(0x18538067,info(duration),...parts,element(0x1c53bb6b,...cues));
-    return {start:first,blob:new Blob([header,segment],{type:'video/x-matroska'})};
+    return {start:first,duration,blob:new Blob([header,segment],{type:'video/x-matroska'})};
   }
   return {append,result};
 }

@@ -238,3 +238,8 @@ aside h2{font-size:21px;letter-spacing:-.03em}
  .exports button{flex-direction:column;gap:3px;font-size:13px}
  .exports svg{width:20px;height:20px}
 }
+#recordTool .cutWarning{margin-top:12px;border-top:1px solid var(--line);padding-top:4px}
+#recordTool .cutWarning p{color:var(--ink)}
+#recordTool .cutWarning button{width:100%}
+#recordTool .cutWarning button:first-of-type{background:var(--tint);color:var(--accent)}
+#recordTool .cutWarning .action{padding-inline:6px}

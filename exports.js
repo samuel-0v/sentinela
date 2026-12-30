@@ -6,53 +6,54 @@ const date=t=>localDate(t).split('-').reverse().join('/');
 const size=n=>(n/1e6).toLocaleString('pt-BR',{maximumFractionDigits:1})+' MB';
 const filename=(t,ext)=>'sentinela-'+localDate(t)+'-'+clock(t).replaceAll(':','-')+'.'+ext;
 
-function gap(at){
-  return Object.assign(Error('gap'),{at});
-}
-
-// One Drive block can contain several independently timed recordings.
-export function interval(file,start,end){
-  const first=file.clips.findIndex(c=>c.start<=start&&start<c.end);
-  if(first<0||!(end>start))throw Error('range');
-  const from=offsetAt(file.clips[first],start);
-  for(let i=first;i<file.clips.length;i++){
-    const c=file.clips[i];
-    if(i>first&&Math.abs(c.start-file.clips[i-1].end)>500)throw gap(file.clips[i-1].end);
-    if(end<=c.end){
-      const to=offsetAt(c,end);
-      if(!(to>from))throw Error('range');
-      return {from:Math.round(from*1000),to:Math.round(to*1000)};
-    }
-  }
-  throw Error('range');
-}
-function wallTime(file,ms){
-  const c=file.clips.findLast(c=>c.offset*1000<=ms)||file.clips[0];
-  return c.start+ms-c.offset*1000;
-}
 const limit=30*60000;
+const durationText=ms=>{
+  const s=Math.round(ms/1000);
+  return Math.floor(s/60)+' min '+String(s%60).padStart(2,'0')+' s';
+};
+
+// Camera timestamps describe wall time. MKV offsets describe stored media.
+// Keep each instant only once and read each participating file just once.
 export function planCut(files,start,end){
   if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)throw Error('range');
   if(end-start>limit)throw Error('limit');
-  let cursor=start,total=0,estimate=0;
-  const parts=[];
+  let cursor=start,total=0,estimate=0,duration=0;
+  const parts=[],warnings=[];
+  function note(kind,at,until){
+    if(until-at>2000)warnings.push({kind,at,until});
+  }
   for(const file of files){
-    const a=file.clips[0].start,b=file.clips.at(-1).end;
-    if(b<=cursor)continue;
-    if(parts.length?Math.abs(a-cursor)>500:a>cursor)throw gap(cursor);
+    const ranges=[];
+    let used=0;
+    for(const clip of file.clips){
+      const a=Math.max(start,clip.start),b=Math.min(end,clip.end);
+      if(b<=a)continue;
+      if(a>cursor)note('gap',cursor,a);
+      if(a<cursor)note('overlap',a,Math.min(cursor,b));
+      if(b<=cursor)continue;
+      const begin=Math.max(cursor,a);
+      const from=Math.round(offsetAt(clip,begin)*1000),to=Math.round(offsetAt(clip,b)*1000);
+      if(to<=from)continue;
+      const prev=ranges.at(-1);
+      if(prev&&Math.abs(prev.to-from)<=1){
+        prev.to=to;prev.end=b;
+      }else ranges.push({from,to,begin,end:b});
+      used+=to-from;cursor=b;
+    }
+    if(!ranges.length)continue;
     if(parts.length===4)throw Error('limit');
     if(!Number.isSafeInteger(file.size)||file.size<=0||file.size>160e6)throw Error('size');
-    const range=interval(file,parts.length?a:cursor,Math.min(b,end));
-    total+=file.size;
-    estimate+=file.size*Math.min(1,(range.to-range.from)/(b-a));
-    parts.push({file,range});
-    cursor=Math.min(b,end);
-    if(cursor===end)return {parts,total,estimate};
+    const stored=file.clips.reduce((n,c)=>n+c.end-c.start,0);
+    total+=file.size;duration+=used;
+    estimate+=file.size*Math.min(1,used/stored);
+    parts.push({file,ranges});
   }
-  throw gap(cursor);
+  if(!parts.length)throw Error('missing');
+  note('gap',cursor,end);
+  return {parts,total,estimate,duration,warnings};
 }
 
-function append(worker,blob,range,last,signal){
+function append(worker,blob,ranges,last,signal){
   return new Promise((resolve,reject)=>{
     const cancel=()=>finish(null,Error('cancelled'));
     function finish(result,error){
@@ -63,12 +64,12 @@ function append(worker,blob,range,last,signal){
     signal.addEventListener('abort',cancel,{once:true});
     worker.onerror=()=>finish(null,Error('format'));
     worker.onmessage=({data})=>finish(data,data.error&&Error(data.error));
-    worker.postMessage({blob,...range,last});
+    worker.postMessage({blob,ranges,last});
   });
 }
 
 const errors={
-  gap:'Há um intervalo sem gravação ou uma sobreposição. Escolha um trecho contínuo.',
+  missing:'Não há gravação nesse período. Escolha outros horários.',
   range:'Escolha um horário de início e um fim posterior.',
   limit:'Selecione até 30 minutos e no máximo quatro blocos.',
   size:'Um bloco tem tamanho desconhecido ou ultrapassa 160 MB.',
@@ -184,10 +185,16 @@ export function recordingTools({player,current,visit,notify,fileSource,listDay})
     summary.setAttribute('aria-live','polite');
     const submit=document.createElement('button');
     submit.className='action';submit.textContent=cut?'Preparar trecho':'Baixar MKV · '+size(file.size);
-    let plan,end,revision=0,tomorrow;
+    const warning=document.createElement('div');
+    warning.className='cutWarning';warning.hidden=true;
+    warning.innerHTML='<p role="alert"></p><button type="button">Ajustar horários</button><button type="button" class="action">Continuar mesmo assim</button>';
+    const [adjust,proceed]=warning.querySelectorAll('button');
+    adjust.onclick=()=>form.elements.start.focus();
+    proceed.onclick=()=>prepareExport(true);
+    let plan,revision=0,tomorrow;
     async function preview(){
       const version=++revision;
-      plan=null;submit.disabled=true;status.textContent='';summary.textContent='';
+      warning.hidden=true;submit.hidden=false;plan=null;submit.disabled=true;status.textContent='';summary.textContent='';
       const start=day+form.elements.start.valueAsNumber;
       let stop=day+form.elements.end.valueAsNumber;
       if(stop<start&&stop+86400000-start<=limit)stop+=86400000;
@@ -201,22 +208,29 @@ export function recordingTools({player,current,visit,notify,fileSource,listDay})
         }
         const selection=planCut(available,start,stop);
         const n=selection.parts.length;
-        end=stop;plan=selection;
+        plan=selection;
         summary.textContent=(stop>=day+86400000?'Fim no dia seguinte. ':'')+
-          n+(n===1?' bloco':' blocos')+' · Leitura de '+size(plan.total)+' · Vídeo estimado em '+size(plan.estimate);
+          n+(n===1?' bloco':' blocos')+' · Leitura de '+size(plan.total)+' · Estimativa de '+size(plan.estimate)+' e '+durationText(plan.duration);
+        const issue=plan.warnings[0];
+        if(issue){
+          const more=plan.warnings.length-1;
+          warning.querySelector('p').textContent=(issue.kind==='gap'?'Sem gravação':'Sobreposição')+
+            ' de '+clock(issue.at)+' a '+clock(issue.until)+'. '+
+            (more?'Outras ocorrências: '+more+'. ':'')+
+            'Ao continuar, o vídeo pula lacunas e remove horários repetidos. A emenda pode avançar até o próximo quadro-chave.';
+          warning.hidden=false;submit.hidden=true;
+        }
         submit.disabled=false;
       }catch(error){
         if(version!==revision)return;
-        summary.textContent=Number.isFinite(error.at)
-          ?'Há um intervalo sem gravação ou uma sobreposição às '+clock(error.at)+'. Ajuste os horários.'
-          :errors[error.message]||'Falha ao consultar as gravações. Tente novamente.';
+        summary.textContent=errors[error.message]||'Falha ao consultar as gravações. Tente novamente.';
       }
     }
     if(cut){
       form.innerHTML='<div class="range"><label>Início<input name="start" type="time" step="1" required></label><label>Fim<input name="end" type="time" step="1" required></label></div><p>O MKV mantém a qualidade e o áudio disponíveis. O início pode voltar ao quadro-chave anterior.</p>';
       const t=Math.max(first,Math.min(last-1000,Math.floor(time/1000)*1000));
       form.elements.start.value=clock(t);form.elements.end.value=clock(Math.min(last,t+30000));
-      form.append(summary);form.oninput=preview;preview();
+      form.append(summary,warning);form.oninput=preview;preview();
     }else{
       plan={parts:[{file}],total:file.size};
       form.innerHTML='<p>O arquivo MKV inclui todo o bloco e o áudio disponível, mesmo com o player silenciado.</p>';
@@ -227,16 +241,16 @@ export function recordingTools({player,current,visit,notify,fileSource,listDay})
     progress.setAttribute('aria-label','Progresso da exportação');
     cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=close;
     body.append(progress,cancel);
-    form.onsubmit=async e=>{
-      e.preventDefault();
-      if(submit.disabled||!plan)return;
+    form.onsubmit=e=>{e.preventDefault();prepareExport(false)};
+    async function prepareExport(confirmed){
+      if(submit.disabled||!plan||(!confirmed&&plan.warnings?.length))return;
       const {parts,total}=plan;
       for(const field of form.elements)field.disabled=true;
       progress.hidden=cancel.hidden=false;progress.value=0;progress.max=total;
       const {signal}=panel.ctrl;
-      let worker,completed=0,output,start=parts[0].file.start;
+      let worker,completed=0,output,start=parts[0].file.start,end,duration,skipped;
       try{
-        if(cut)worker=new Worker(new URL('./trim-worker.js?v=250',import.meta.url),{type:'module'});
+        if(cut)worker=new Worker(new URL('./trim-worker.js?v=251',import.meta.url),{type:'module'});
         for(const [index,part] of parts.entries()){
           const label='bloco '+(index+1)+' de '+parts.length;
           status.textContent='Lendo '+label+'…';
@@ -249,17 +263,19 @@ export function recordingTools({player,current,visit,notify,fileSource,listDay})
           completed+=blob.size;progress.value=completed;
           if(!cut){output=blob;break}
           status.textContent='Processando '+label+'…';
-          const result=await append(worker,blob,part.range,index===parts.length-1,signal);
+          const result=await append(worker,blob,part.ranges,index===parts.length-1,signal);
           if(signal.aborted)return;
           if(result.blob){
-            start=wallTime(parts[0].file,result.start);
+            ({start,end,duration,skipped}=result);
             output=result.blob;
           }
         }
         if(!output)throw Error('empty');
         form.remove();progress.remove();cancel.remove();
         if(cut)info.textContent='Trecho gerado · '+clock(start)+' – '+clock(end)+(localDate(start)!==localDate(end)?' (dia seguinte)':'');
-        status.textContent=cut?'Confira o início ajustado ao quadro-chave antes de salvar.':'Se o download não começar, toque em Salvar original.';
+        status.textContent=cut?'Duração efetiva de '+durationText(duration)+'. '+
+          (skipped?'Trechos sem quadro-chave utilizável ficaram de fora. ':'')+'Confira os horários antes de salvar.'
+          :'Se o download não começar, toque em Salvar original.';
         saveLink(panel,output,filename(start,'mkv'),(cut?'Salvar trecho':'Salvar original')+' · '+size(output.size));
         if(!cut)body.querySelector('a').click();
       }catch(error){
@@ -268,7 +284,7 @@ export function recordingTools({player,current,visit,notify,fileSource,listDay})
         for(const field of form.elements)field.disabled=false;
         status.textContent=errors[error.message]||'Falha ao ler o arquivo. Confira a conexão e tente novamente.';
       }finally{worker?.terminate();panel.job=null}
-    };
+    }
   }
   el('cut').onclick=()=>prepare(true);
   el('download').onclick=()=>prepare(false);
