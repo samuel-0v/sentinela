@@ -12,4 +12,26 @@ p{color:#acc3cc;margin:0 auto 26px}button{font:inherit;font-weight:650;border:0;
 <main><img src="icon-192.png" width="80" height="80" alt="Sentinela Web">
 <h1>Sem conexão</h1><p>Conecte-se à internet para entrar no Sentinela e acessar suas gravações no Drive.</p>
 <button type="button" onclick="location.reload()">Tentar novamente</button></main>
-</body></html>
+<script>
+// Wi-Fi can remain connected even when the internet is unavailable.
+let delay=2500,timer,checking=false;
+async function check(){
+  clearTimeout(timer);
+  if(checking||!navigator.onLine)return;
+  checking=true;
+  const ctrl=new AbortController();
+  const timeout=setTimeout(()=>ctrl.abort(),8000);
+  try{
+    const response=await fetch('./app.webmanifest',{cache:'no-store',credentials:'omit',signal:ctrl.signal});
+    if(response.ok&&!response.redirected&&(await response.json()).start_url==='./gravacoes.html'){
+      location.reload();
+      return;
+    }
+  }catch{}finally{clearTimeout(timeout);checking=false}
+  delay=Math.min(60000,delay*2);
+  timer=setTimeout(check,delay);
+}
+window.addEventListener('online',check);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+timer=setTimeout(check,delay);
+</script></body></html>

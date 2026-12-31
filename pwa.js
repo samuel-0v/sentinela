@@ -1,4 +1,22 @@
 (() => {
+  const network=document.createElement('div');
+  network.className='network-state';
+  network.setAttribute('role','status');
+  network.hidden=true;
+  document.body.append(network);
+  let hideNetwork;
+  function connectivity(){
+    clearTimeout(hideNetwork);
+    network.hidden=false;
+    network.textContent=navigator.onLine?'Conexão restabelecida':'Sem conexão';
+    if(navigator.onLine)hideNetwork=setTimeout(()=>network.hidden=true,3000);
+  }
+  if(!navigator.onLine)connectivity();
+  addEventListener('offline',connectivity);
+  addEventListener('online',connectivity);
+  document.addEventListener('fullscreenchange',()=>{
+    (document.fullscreenElement||document.body).append(network);
+  });
   const install = document.querySelector('.install-app');
   const standalone = matchMedia('(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)');
   let installed = false, invitation = null, guide;

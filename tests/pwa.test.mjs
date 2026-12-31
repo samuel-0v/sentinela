@@ -21,7 +21,7 @@ test('inicia no player, dentro do subdiretório, com ícones comuns e adaptativo
   for(const size of ['192x192','512x512'])assert(manifest.icons.some(i=>i.sizes===size&&i.purpose==='any'));
   assert(manifest.icons.some(i=>i.purpose==='maskable'));
 });
-test('cache limitado a quatro recursos públicos',async()=>{
+test('pré-cache limitado a quatro recursos públicos',async()=>{
   const {handlers,assets}=worker();
   let pending;
   handlers.install({waitUntil:task=>pending=task});
@@ -37,9 +37,53 @@ test('sem interceptação de OAuth, Drive, URLs privadas e requisições parciai
   }
   for(const url of ['https://accounts.google.com/gsi/client','https://www.googleapis.com/drive/v3/files',scope+'gravacoes.html?code=private',scope+'original.html',scope+'video.mkv',scope+'demonstracao.mp4'])
     assert.equal(respond(url),undefined);
+  for(const file of ['player.js?v=240&code=x','libmedia/outro.wasm','libmedia/avplayer.js?user=test','gravacoes.html','video.mp4']){
+    assert.equal(respond(scope+file,{},'GET','cors'),undefined);
+  }
+  for(const headers of [{Authorization:'Bearer test'},{Range:'bytes=5-13'}])
+    assert.equal(respond(scope+'player.js?v=240',headers,'GET','cors'),undefined);
   assert.equal(respond(scope+'patio.webp',{Authorization:'Bearer test'}),undefined);
   assert.equal(respond(scope+'icon-192.png',{Range:'bytes=0-24'}),undefined);
   assert.equal(respond(scope+'gravacoes.html',{},'POST'),undefined);
   assert.equal(respond(scope+'gravacoes.html',{},'GET','cors'),undefined);
   assert.equal(await respond(scope+'gravacoes.html'),scope+'sem-conexao.html');
+  assert.equal(await respond(scope+'gravacoes.html#ontem'),scope+'sem-conexao.html');
+});
+
+test('reutiliza componentes públicos e ignora redirecionamentos e HTML inesperado',async()=>{
+  const files=new Map(),handlers={};
+  const self={registration:{scope},addEventListener:(name,fn)=>{handlers[name]=fn}};
+  const caches={open:async()=>({match:async req=>files.get(req.url)?.clone(),put:async(req,res)=>files.set(req.url,res)})};
+  let calls=0;
+  const fetch=async req=>{
+    calls++;
+    const res=new Response('test',{headers:{'Content-Type':req.url.endsWith('.wasm')?'text/html':'application/javascript; charset=utf-8'}});
+    if(req.url.endsWith('media.js'))Object.defineProperty(res,'redirected',{value:true});
+    return res;
+  };
+  runInNewContext(read('sw.js'),{self,URL,Request,caches,fetch});
+  async function asset(file){
+    let task,response;
+    handlers.fetch({request:new Request(scope+file),waitUntil:p=>task=p,respondWith:p=>response=p});
+    await task;
+    assert.equal(await (await response).text(),'test');
+  }
+  await asset('player.js?v=240');
+  await asset('player.js?v=240');
+  assert.equal(calls,1);
+  await asset('libmedia/hevc.wasm');
+  await asset('media.js');
+  assert.deepEqual([...files.keys()],[scope+'player.js?v=240']);
+});
+
+test('atualização remove somente versões antigas do cache do Sentinela',async()=>{
+  const handlers={},removed=[];
+  const self={registration:{scope},clients:{claim:async()=>{}},addEventListener:(name,fn)=>{handlers[name]=fn}};
+  const current=read('sw.js').match(/const cacheName='([^']+)'/)[1];
+  const caches={keys:async()=>['sentinela-web-2.6.0',current,'sentinela-web-outro','outro-site'],delete:async key=>removed.push(key)};
+  runInNewContext(read('sw.js'),{self,URL,Request,caches});
+  let task;
+  handlers.activate({waitUntil:p=>task=p});
+  await task;
+  assert.deepEqual(removed,['sentinela-web-2.6.0']);
 });

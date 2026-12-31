@@ -248,3 +248,22 @@ aside h2{font-size:21px;letter-spacing:-.03em}
 #splash b{font-weight:480;color:#67e2cd}
 #gate #loginStatus:empty{margin:0}
 #gate button.install-app{border-top:1px solid var(--line);border-radius:0;margin:6px auto 0;padding-top:6px}
+
+#settings{width:min(94vw,420px);max-height:92dvh;overscroll-behavior:contain;background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:18px 22px 10px}
+#settings::backdrop{background:#03141ca6}
+#settings form{float:right;margin:-8px -10px 0 0;font-size:25px}
+#settings h2{font-size:22px;letter-spacing:-.04em;margin:0 0 14px}
+#settings h3{font-size:17px;margin:22px 0 5px}
+#settings label,.storageRow,.settingsFoot{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;border-top:1px solid var(--line)}
+#settings label{cursor:pointer;font-weight:550}
+#settings input{width:21px;height:21px;accent-color:var(--action);margin:0 5px}
+#settings p,.storageRow small,.settingsFoot{font-size:14px;line-height:1.45;color:var(--soft)}
+#settings p{margin:0 0 12px}
+#settings p:empty{display:none}
+.storageRow{padding:8px 0}
+.storageRow small{display:block}
+.storageRow button,#recordTool .shareFile{color:var(--accent);background:var(--tint);font-size:15px}
+#recordTool .shareFile{width:100%;margin-top:10px}
+#recordTool .shareHelp{display:block;margin-top:10px;color:var(--soft);font-size:14px}
+.settingsFoot a,#settings #settingsStatus{color:var(--accent)}
+@media(max-width:560px){.recordings .header-links>a{display:none}#settings{padding-inline:16px}}

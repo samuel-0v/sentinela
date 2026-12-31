@@ -1,4 +1,5 @@
-import {recordingTools} from './exports.js?v=251';
+import {settings,shortcutDay} from './settings.js?v=280';
+import {recordingTools} from './exports.js?v=280';
 import {mobilePlayer} from './mobile.js?v=260';
 import { calendar, recordingDate } from './calendar.js?v=220';
 import { neighbour, receive } from './playback.js';
@@ -66,8 +67,29 @@ remember.onchange=()=>{
   if(remember.checked)save(true);else store('marks',null);
   resumeButton();
 };
+const protect=settings({remember,actions,resumeButton,lock(){
+  if(!el('archive').hidden)logout('Aplicativo bloqueado. Entre novamente para continuar.');
+}});
 function cancelWarm(){warm?.ctrl.abort();warm=null}
+// Only retry an interrupted Original in this tab. A new selection, logout
+// or manual retry cancels the pending operation and its timer.
+let recovery, retryTimer, pendingDay;
+function reconnect(){
+  if(!navigator.onLine||!token)return;
+  if(pendingDay){
+    const args=pendingDay;
+    pendingDay=null;
+    void loadDay(...args);
+  }
+  if(!recovery||document.hidden)return;
+  const {file,auto,attempt}=recovery;
+  if(currentFile()===file && mode==='original')original(auto,false,attempt);
+}
+window.addEventListener('online',reconnect);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)reconnect()});
+window.addEventListener('offline',cancelWarm);
 function stopMedia(){
+  clearTimeout(retryTimer);recovery=null;
   media?.ctrl.abort();media=null;player.close();
 }
 function clearPlayer(cross=false,switching=false){
@@ -86,7 +108,8 @@ function exitFull(){
 }
 function logout(message,forget=false){
   request?.abort();clearTimeout(expiry);clearTimeout(refreshTimer);
-  token=null;picker.clear();clearPlayer();camera.replaceChildren();
+  for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+  token=null;pendingDay=null;picker.clear();clearPlayer();camera.replaceChildren();
   actions.reset(forget);
   if(forget)store('marks',null);
   el('archive').hidden=el('exit').hidden=true;
@@ -166,7 +189,14 @@ function fileSource(file,previewOnly=false,report){
         }
         if(res.status<500||attempt)return res;
         await res.body?.cancel();
-      }catch(e){if(attempt||ctrl.signal.aborted)throw e}
+      }catch(e){
+        if(ctrl.signal.aborted)throw e;
+        if(attempt||!navigator.onLine){
+          if(start!=null && (e instanceof TypeError || e.name==='AbortError'||!navigator.onLine))
+            throw Error('network');
+          throw e;
+        }
+      }
       finally{clearTimeout(timeout);ctrl.signal.removeEventListener('abort',abort)}
       await new Promise(resolve=>setTimeout(resolve,500));
     }
@@ -192,6 +222,18 @@ function failure(error){
   if(error.message==='401')return logout('Sessão expirada. Entre novamente.');
   const file=currentFile();
   const whole=media.whole;
+  const offline=!navigator.onLine;
+  const interrupted=error.message==='network'||(offline&&['player','timeout','decode','start'].includes(error.message));
+  if(!whole&&interrupted&&(offline||media.attempt<3)){
+    const auto=player.ready()?player.active():media.auto;
+    const attempt=offline?0:media.attempt+1;
+    stopMedia();cancelWarm();
+    recovery={file,auto,attempt};
+    const text=offline?'Aguardando conexão':'Reconectando';
+    player.message(text+' · '+clock(point),[['Tentar agora',()=>original(auto)]]);
+    if(!offline)retryTimer=setTimeout(reconnect,1500*2**(attempt-1));
+    return;
+  }
   stopMedia();cancelWarm();exitFull();
   if(error.message==='no-range'){
     const mb=file.size?' ('+Math.ceil(file.size/1e6)+' MB)':'';
@@ -199,6 +241,7 @@ function failure(error){
     return;
   }
   const messages={
+    network:'A conexão com o Drive foi interrompida.',
     start:'O Original não iniciou neste navegador.',
     decode:'Não foi possível decodificar o Original.',
     seek:'Não foi possível ir até este horário.',
@@ -213,9 +256,9 @@ function failure(error){
   if(!whole&&file.size>0&&!['403','404','429'].includes(error.message))
     actions.push(['Abrir inteiro ('+Math.ceil(file.size/1e6)+' MB)',()=>original(false,true)]);
   player.message(messages[error.message]||'Falha na leitura do Original.',actions);
-  notify((error.code?'Original 2.5.1 · '+error.code+'. ':'')+'Você também pode escolher a prévia do Drive.');
+  notify((error.code?'Original 2.8 · '+error.code+'. ':'')+'Você também pode escolher a prévia do Drive.');
 }
-async function original(auto=false,whole=false){
+async function original(auto=false,whole=false,attempt=0){
   if(!selected||!token)return;
   const file=currentFile();
   // At a continuous boundary keep the last few pages for an immediate rewind.
@@ -226,7 +269,7 @@ async function original(auto=false,whole=false){
   if(warm?.id===file.id&&!warm.ctrl.signal.aborted){media=warm;warm=null}
   else {cancelWarm();media=fileSource(file)}
   if(previous){warm=previous;warm.ahead=false}
-  const job=media;job.whole=whole;
+  const job=media;job.whole=whole;job.auto=auto;job.attempt=attempt;
   if(!player.prepared(job.source))player.busy(whole?'Baixando arquivo completo…':'Preparando gravação…');
   let source=job.source;
   if(!(file.size>0)&&!whole)return failure(Error('no-range'));
@@ -278,8 +321,12 @@ function progress(seconds,duration,playing){
   point=Math.min(row.end-1,row.start+Math.max(0,seconds-row.offset)*1000);
   player.stamp(point);rail.move(point);
   if(!playing)return;
+  if(media?.attempt){
+    media.playingSince??=performance.now();
+    if(performance.now()-media.playingSince>15000)media.attempt=0;
+  }
   watched=true;save();
-  const target=document.hidden?null:neighbour(files,file,seconds,duration,Number(el('speed').value),navigator.connection);
+  const target=document.hidden||!navigator.onLine?null:neighbour(files,file,seconds,duration,Number(el('speed').value),navigator.connection);
   if(warm&&warm.id!==target?.file.id)cancelWarm();
   if(!target||warm)return;
   const job=warm=fileSource(target.file);
@@ -372,6 +419,7 @@ function changeCamera(direction){
 }
 async function loadDay(reset=false,target,auto=false,cross=false,switching=false){
   if(el('archive').hidden)return;
+  pendingDay=null;
   clearTimeout(refreshTimer);request?.abort();
   if(reset)clearPlayer(cross,switching);
   if(!selected&&!cross)resumeButton();
@@ -387,6 +435,7 @@ async function loadDay(reset=false,target,auto=false,cross=false,switching=false
   if(!selected)status('Consultando o Drive…');
   movingDay=cross;
   try{
+    if(!navigator.onLine)throw Error('offline');
     const result=await listDay(date,id,signal);
     if(signal.aborted)return;
     picker.update(id,date,result.length>0);
@@ -399,6 +448,7 @@ async function loadDay(reset=false,target,auto=false,cross=false,switching=false
     if(kept){
       selected=kept.clips.find(c=>c.start<=point&&point<c.end)||kept.clips[0];
       rail.update(clips);
+      if(recovery)recovery.file=kept;
     }else{
       const exact=clips.find(c=>c.start<=target&&target<c.end);
       const clip=exact||(cross?clips[0]:target!=null?clips.find(c=>c.start>=target):null)||files.at(-1).clips[0];
@@ -412,11 +462,16 @@ async function loadDay(reset=false,target,auto=false,cross=false,switching=false
     status(name+' · '+files.length+(files.length===1?' gravação':' gravações'));
   }catch(e){
     if(signal.aborted)return;
+    if(!navigator.onLine&&e.message!=='401'){
+      pendingDay=[reset,target,auto,cross,switching];
+      status('Sem conexão. A lista será atualizada quando a internet voltar.');
+      return;
+    }
     if(cross||switching)clearPlayer();
     if(e.message==='401')logout('Sessão expirada. Entre novamente.');
     else status('Não foi possível consultar o Drive. Nova tentativa em um minuto.');
   }finally{
-    if(!signal.aborted&&token){
+    if(!signal.aborted&&token&&!pendingDay){
       movingDay=false;
       refreshTimer=setTimeout(()=>loadDay(),60000);
     }
@@ -440,6 +495,9 @@ async function loadDay(reset=false,target,auto=false,cross=false,switching=false
       if (signal.aborted) return;
       el('gate').hidden = true;
       el('exit').hidden = el('archive').hidden = false;
+      protect();
+      if(signal.aborted)return;
+      day.value=shortcutDay(location.hash,Date.now());
       actions.update();
       await loadDay();
     } catch {
@@ -456,7 +514,12 @@ async function loadDay(reset=false,target,auto=false,cross=false,switching=false
   if (!clientId) status('A integração com o Google aguarda configuração.');
   const script = document.createElement('script');
   script.src = 'https://accounts.google.com/gsi/client';
-  script.onerror = () => status('Falha ao carregar o login do Google. Recarregue a página.');
+  script.onerror = () => {
+    status('Falha ao carregar o login do Google. Recarregue a página.');
+    window.addEventListener('online',()=>{
+      if(!client)location.reload();
+    },{once:true});
+  };
   script.onload = () => {
     client = google.accounts.oauth2.initTokenClient({
       client_id: clientId, scope: 'https://www.googleapis.com/auth/drive.file',

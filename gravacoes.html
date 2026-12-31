@@ -11,20 +11,34 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Sentinela">
 <meta name="mobile-web-app-capable" content="yes">
-<script defer src="pwa.js?v=260"></script>
+<script defer src="pwa.js?v=270"></script>
 <link rel="manifest" href="app.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="site.css?v=260">
+<link rel="stylesheet" href="site.css?v=270">
 <script defer src="theme.js?v=260"></script>
 <title>Gravações · Sentinela Web</title>
-<link rel="stylesheet" href="timeline.css?v=260">
-<script type="module" src="gravacoes.js?v=260"></script>
+<link rel="stylesheet" href="timeline.css?v=280">
+<script type="module" src="gravacoes.js?v=280"></script>
 </head><body class="recordings">
 <div id="splash" aria-hidden="true"><img width="96" height="96" alt="" src="icon-192.png"><span>Sentinela <b>Web</b></span></div>
 <header><div class="site-head"><a class="logo" href="index.html" aria-label="Sentinela Web, início"><svg viewBox="0 0 64 64" aria-hidden="true" fill="none"><circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="5" stroke-dasharray="36 6.41" stroke-dashoffset="-3.2"/><circle cx="32" cy="32" r="13" stroke="currentColor" stroke-width="8"/></svg>Sentinela <span>Web</span></a>
-<nav class="header-links"><a href="privacidade.html">Privacidade</a><button class="theme-toggle icon" type="button" aria-label="Alternar tema"></button><button id="exit" class="icon" hidden aria-label="Sair da conta"><svg viewBox="0 0 24 24"><path d="M10 3H4v18h6m-1-9h12m-5-5 5 5-5 5"/></svg></button></nav></div></header>
+<nav class="header-links"><a href="privacidade.html">Privacidade</a><button class="theme-toggle icon" type="button" aria-label="Alternar tema"></button><button id="preferences" class="icon" aria-label="Configurações" aria-haspopup="dialog" title="Configurações"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7m4 0h7M3 18h3m4 0h11M3 12h12m4 0h2"/><circle cx="12" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button><button id="exit" class="icon" hidden aria-label="Sair da conta"><svg viewBox="0 0 24 24"><path d="M10 3H4v18h6m-1-9h12m-5-5 5 5-5 5"/></svg></button></nav></div></header>
 
+<dialog id="settings" aria-labelledby="settingsTitle">
+ <form method="dialog"><button class="icon" aria-label="Fechar">×</button></form>
+ <h2 id="settingsTitle">Configurações</h2>
+ <label>Modo escuro<input id="darkMode" type="checkbox"></label>
+ <label>Salvar onde parei<input id="keepPosition" type="checkbox"></label>
+ <label>Bloquear ao minimizar<input id="lockApp" type="checkbox"></label>
+ <p>Ao sair da tela, o Sentinela encerra a sessão, inclusive ao trocar de aba ou compartilhar. Isso interrompe o PiP e os recortes em andamento. Sua conta Google continua conectada.</p>
+ <h3>Armazenamento local</h3>
+ <div class="storageRow"><span>Cache do player<small id="cacheSize"></small></span><button id="clearCache">Limpar</button></div>
+ <p>Os componentes serão baixados novamente quando usados. A tela sem conexão e os ícones permanecem.</p>
+ <div class="storageRow"><span>Favoritos e posições<small id="savedCount"></small></span><button id="clearSaved">Apagar</button></div>
+ <p id="settingsStatus" role="status"></p>
+ <div class="settingsFoot"><span>Sentinela Web 2.8</span><a href="privacidade.html">Privacidade</a></div>
+</dialog>
 <main class="library">
  <div id="gate"><img src="icon-192.png" width="76" height="76" alt="">
   <h1>Suas gravações</h1><p>Use a mesma conta Google que o Sentinela Connect usa para salvar os vídeos.</p>

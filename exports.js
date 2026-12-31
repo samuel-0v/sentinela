@@ -78,6 +78,15 @@ const errors={
   empty:'Não há quadros suficientes. Amplie o intervalo.'
 };
 
+export function shareFile(api,blob,name){
+  if(!api.share||!api.canShare)return null;
+  try{
+    const type=name.endsWith('.png')?'image/png':'video/x-matroska';
+    const files=[new File([blob],name,{type})];
+    return api.canShare({files})?()=>api.share({files}):null;
+  }catch{return null}
+}
+
 export function recordingTools({player,current,visit,notify,fileSource,listDay}){
   let active;
   function close(){
@@ -99,11 +108,30 @@ export function recordingTools({player,current,visit,notify,fileSource,listDay})
     document.body.append(dialog);dialog.showModal();
     return panel;
   }
-  function saveLink(panel,blob,name,label){
+  function saveLink(panel,blob,name,label,shareLabel){
     panel.url=URL.createObjectURL(blob);
     const link=document.createElement('a');
     link.className='action';link.href=panel.url;link.download=name;link.textContent=label;
     panel.body.append(link);
+    if(!shareLabel)return;
+    const share=shareFile(navigator,blob,name);
+    if(!share){
+      const help=document.createElement('small');
+      help.className='shareHelp';
+      help.textContent='Para compartilhar, salve o arquivo e abra-o no seu dispositivo.';
+      panel.body.append(help);
+      return;
+    }
+    const button=document.createElement('button');
+    button.className='shareFile';button.textContent=shareLabel;
+    button.onclick=async()=>{
+      button.disabled=true;
+      try{await share()}
+      catch(error){
+        if(error.name!=='AbortError')panel.status.textContent='Não foi possível compartilhar. Salve o arquivo e envie pelo seu dispositivo.';
+      }finally{button.disabled=false}
+    };
+    panel.body.append(button);
   }
   function saved(){
     const list=pref('favorites',[]);
@@ -159,7 +187,7 @@ export function recordingTools({player,current,visit,notify,fileSource,listDay})
       image.toBlob(blob=>{
         if(active!==panel)return;
         if(!blob)return fail();
-        saveLink(panel,blob,filename(time,'png'),'Salvar foto');
+        saveLink(panel,blob,filename(time,'png'),'Salvar foto','Compartilhar foto');
         const preview=new Image();preview.alt='Foto da gravação';preview.src=panel.url;
         panel.body.prepend(preview);
         panel.status.textContent=image.width+' × '+image.height+' · PNG';
@@ -276,7 +304,7 @@ export function recordingTools({player,current,visit,notify,fileSource,listDay})
         status.textContent=cut?'Duração efetiva de '+durationText(duration)+'. '+
           (skipped?'Trechos sem quadro-chave utilizável ficaram de fora. ':'')+'Confira os horários antes de salvar.'
           :'Se o download não começar, toque em Salvar original.';
-        saveLink(panel,output,filename(start,'mkv'),(cut?'Salvar trecho':'Salvar original')+' · '+size(output.size));
+        saveLink(panel,output,filename(start,'mkv'),(cut?'Salvar trecho':'Salvar original')+' · '+size(output.size),cut?'Compartilhar trecho':null);
         if(!cut)body.querySelector('a').click();
       }catch(error){
         if(signal.aborted)return;
