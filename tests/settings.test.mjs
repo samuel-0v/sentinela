@@ -30,11 +30,11 @@ test('compartilhamento só envia o arquivo depois de uma ação explícita',asyn
 
 test('limpeza mantém ícones, página offline e recursos de outro projeto',async()=>{
   const scope='https://example.org/sentinela/';
-  const files=new Set(['libmedia/hevc.wasm','player.js?v=240','site.css','icon-192.png','sem-conexao.html','../other/test.js'].map(path=>new Request(new URL(path,scope))));
+  const files=new Set(['libmedia/hevc.wasm','player.js?v=240','site.css','beiral/any-192.png','sem-conexao.html','../other/test.js'].map(path=>new Request(new URL(path,scope))));
   const cache={keys:()=>[...files],match:()=>new Response('123'),delete:key=>files.delete(key)};
   const name=readFileSync(new URL('../sw.js',import.meta.url),'utf8').match(/const cacheName='([^']+)'/)[1];
   const storage={keys:()=>[name],open:key=>{assert.equal(key,name);return cache}};
   assert.equal(await playerCache(storage,scope),9);
   await playerCache(storage,scope,true);
-  assert.deepEqual([...files].map(f=>new URL(f.url).pathname),['/sentinela/icon-192.png','/sentinela/sem-conexao.html','/other/test.js']);
+  assert.deepEqual([...files].map(f=>new URL(f.url).pathname),['/sentinela/beiral/any-192.png','/sentinela/sem-conexao.html','/other/test.js']);
 });

@@ -109,7 +109,7 @@ function exitFull(){
 function logout(message,forget=false){
   request?.abort();clearTimeout(expiry);clearTimeout(refreshTimer);
   for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
-  token=null;pendingDay=null;picker.clear();clearPlayer();camera.replaceChildren();
+  token=null;pendingDay=null;picker.clear();clearPlayer();camera.replaceChildren();syncCameraChoices();
   actions.reset(forget);
   if(forget)store('marks',null);
   el('archive').hidden=el('exit').hidden=true;
@@ -256,7 +256,7 @@ function failure(error){
   if(!whole&&file.size>0&&!['403','404','429'].includes(error.message))
     actions.push(['Abrir inteiro ('+Math.ceil(file.size/1e6)+' MB)',()=>original(false,true)]);
   player.message(messages[error.message]||'Falha na leitura do Original.',actions);
-  notify((error.code?'Original 2.8 · '+error.code+'. ':'')+'Você também pode escolher a prévia do Drive.');
+  notify((error.code?'Original 3.0 · '+error.code+'. ':'')+'Você também pode escolher a prévia do Drive.');
 }
 async function original(auto=false,whole=false,attempt=0){
   if(!selected||!token)return;
@@ -417,6 +417,29 @@ function changeCamera(direction){
   camera.selectedIndex=(camera.selectedIndex+direction+camera.length)%camera.length;
   return loadDay(true,point,player.active(),false,true);
 }
+// Keep the native selector for large lists and reuse its playback handler.
+function syncCameraChoices(){
+  const group=el('cameraChoices');
+  camera.hidden=camera.length===2;
+  group.hidden=!camera.hidden;
+  if(group.hidden){group.replaceChildren();return}
+  for(const option of camera.options){
+    let button=group.children[option.index];
+    if(!button){
+      button=document.createElement('button');
+      button.onclick=()=>{
+        if(button.getAttribute('aria-pressed')==='true')return;
+        camera.value=button.value;
+        camera.dispatchEvent(new Event('change'));
+      };
+      group.append(button);
+    }
+    button.value=option.value;
+    button.textContent=option.text;
+    button.setAttribute('aria-pressed',String(option.selected));
+  }
+}
+
 async function loadDay(reset=false,target,auto=false,cross=false,switching=false){
   if(el('archive').hidden)return;
   pendingDay=null;
@@ -424,7 +447,7 @@ async function loadDay(reset=false,target,auto=false,cross=false,switching=false
   if(reset)clearPlayer(cross,switching);
   if(!selected&&!cross)resumeButton();
   const date=day.value,id=camera.value;
-  day.max=localDate(Date.now());picker.sync();
+  day.max=localDate(Date.now());picker.sync();syncCameraChoices();
   if(!token||!/^\d{4}-\d\d-\d\d$/.test(date)||date>day.max)return status('Escolha uma data até hoje.');
   if(!validCamera(id))return status('Escolha uma câmera.');
   request=new AbortController();

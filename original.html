@@ -5,13 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Player original | Sentinela</title>
+<link rel="icon" href="beiral/favicon.svg">
+<link rel="stylesheet" href="site.css?v=300">
 <style>
-*{box-sizing:border-box}
-:root{color-scheme:light;--bg:#f5f8fa;--ink:#132535;--line:#d7dfe5;--raised:#fff;--accent:#006e70;--soft:#546779}
-
-:root.dark{color-scheme:dark;--bg:#0e141b;--ink:#f1f5fa;--line:#2b3642;--raised:#17212c;--accent:#61d6ce;--soft:#a1b2c2}
-:root.light{color-scheme:light;--bg:#f5f8fa;--ink:#132535;--line:#d7dfe5;--raised:#fff;--accent:#006e70;--soft:#546779}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,sans-serif}
+body{font-size:14px}
+#clock{font-family:var(--bl-tipo-numero)}
 #view,#hint{position:absolute;inset:0 0 72px;background:#080b0e;overflow:hidden}
 #hint{display:grid;place-content:center;pointer-events:none;color:white;background:transparent;text-shadow:0 1px 3px #000}
 #hint button{background:var(--accent);color:var(--bg);padding:0 20px;pointer-events:auto}
@@ -25,7 +23,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent)}
 @media(max-width:480px){#tools{grid-template-columns:auto 1fr 48px auto;gap:0 6px;padding-inline:6px;font-size:12px}button{padding:0 3px}}
 @media(max-width:320px){#tools{gap:0 4px;font-size:11px}}
 </style>
-<script defer src="theme.js?v=1"></script>
+<script defer src="theme.js?v=300"></script>
 </head>
 <body>
 <div id="view"></div>

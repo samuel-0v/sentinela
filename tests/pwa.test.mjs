@@ -21,12 +21,29 @@ test('inicia no player, dentro do subdiretório, com ícones comuns e adaptativo
   for(const size of ['192x192','512x512'])assert(manifest.icons.some(i=>i.sizes===size&&i.purpose==='any'));
   assert(manifest.icons.some(i=>i.purpose==='maskable'));
 });
+test('Beiral Luz mantém a identidade e os atalhos da instalação existente',()=>{
+  const manifest=JSON.parse(read('app.webmanifest'));
+  assert.equal(manifest.id,undefined);
+  assert.deepEqual(manifest.related_applications,[{platform:'webapp',url:'./app.webmanifest'}]);
+  assert.deepEqual(manifest.shortcuts.map(s=>s.url),['./gravacoes.html#hoje','./gravacoes.html#ontem']);
+  for(const icon of [...manifest.icons,...manifest.shortcuts.flatMap(s=>s.icons)]){
+    assert.match(icon.src,/^beiral\/(any|maskable)-(192|512)\.png$/);
+    const bytes=readFileSync(new URL('../'+icon.src,import.meta.url));
+    assert.equal(bytes.readUInt32BE(16)+'x'+bytes.readUInt32BE(20),icon.sizes);
+  }
+  for(const size of ['192x192','512x512']){
+    const variants=manifest.icons.filter(i=>i.sizes===size);
+    assert.deepEqual(variants.map(i=>i.purpose).sort(),['any','maskable']);
+    assert.notEqual(variants[0].src,variants[1].src);
+  }
+});
+
 test('pré-cache limitado a quatro recursos públicos',async()=>{
   const {handlers,assets}=worker();
   let pending;
   handlers.install({waitUntil:task=>pending=task});
   await pending;
-  assert.deepEqual(assets,['icon-192.png','icon-512.png','patio.webp','sem-conexao.html'].map(x=>scope+x));
+  assert.deepEqual(assets,['beiral/any-192.png','beiral/any-512.png','beiral/NotoSans-Medium.ttf','sem-conexao.html'].map(x=>scope+x));
 });
 test('sem interceptação de OAuth, Drive, URLs privadas e requisições parciais',async()=>{
   const {handlers}=worker();
@@ -43,7 +60,7 @@ test('sem interceptação de OAuth, Drive, URLs privadas e requisições parciai
   for(const headers of [{Authorization:'Bearer test'},{Range:'bytes=5-13'}])
     assert.equal(respond(scope+'player.js?v=240',headers,'GET','cors'),undefined);
   assert.equal(respond(scope+'patio.webp',{Authorization:'Bearer test'}),undefined);
-  assert.equal(respond(scope+'icon-192.png',{Range:'bytes=0-24'}),undefined);
+  assert.equal(respond(scope+'beiral/any-192.png',{Range:'bytes=0-24'}),undefined);
   assert.equal(respond(scope+'gravacoes.html',{},'POST'),undefined);
   assert.equal(respond(scope+'gravacoes.html',{},'GET','cors'),undefined);
   assert.equal(await respond(scope+'gravacoes.html'),scope+'sem-conexao.html');

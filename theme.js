@@ -13,7 +13,7 @@
   const apply = () => {
     const dark = choice === 'dark' || (choice !== 'light' && media.matches);
     root.classList.toggle('dark', dark);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content',dark?'#091822':'#f7faf9');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content',dark?'#090C10':'#EDF2F6');
     const button = document.querySelector('.theme-toggle');
     if (button) {
       button.innerHTML = icons[dark ? 'dark' : 'light'];

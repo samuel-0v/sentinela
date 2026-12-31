@@ -50,7 +50,7 @@
         guide.className='install-guide';
         guide.setAttribute('aria-labelledby','install-title');
         guide.innerHTML=`<form method="dialog"><button class="icon" aria-label="Fechar">×</button></form>
-          <img src="icon-192.png" width="56" height="56" alt="">
+          <img src="beiral/any-192.png" width="56" height="56" alt="">
           <h2 id="install-title">Instalar o Sentinela</h2>
           <p>Abra suas gravações direto da tela inicial. O acesso ao Drive continua exigindo internet.</p>
           <details><summary>Android · Chrome</summary><ol>

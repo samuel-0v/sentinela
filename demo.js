@@ -29,11 +29,3 @@
   document.addEventListener('keydown',e=>{if(e.key==='Escape')stage.classList.remove('expanded')});
   render();
 })();
-if ('IntersectionObserver' in window && !location.hash) {
-  const observer=new IntersectionObserver(([entry])=>{
-    if(!entry.isIntersecting)return;
-    entry.target.classList.add('reveal');
-    observer.disconnect();
-  });
-  observer.observe(document.getElementById('funciona'));
-}

@@ -6,32 +6,45 @@
 <meta name="page-type" content="software">
 <meta name="site-kind" content="software">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#091822">
+<meta name="theme-color" content="#090C10">
 <meta name="referrer" content="strict-origin">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Sentinela">
 <meta name="mobile-web-app-capable" content="yes">
-<script defer src="pwa.js?v=270"></script>
+<script defer src="pwa.js?v=300"></script>
 <link rel="manifest" href="app.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="site.css?v=270">
-<script defer src="theme.js?v=260"></script>
+<link rel="icon" href="beiral/favicon.svg">
+<link rel="apple-touch-icon" href="beiral/apple-touch-icon.png">
+<link rel="stylesheet" href="site.css?v=300">
+<script defer src="theme.js?v=300"></script>
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
 <title>Sentinela Web · Gravações das suas câmeras</title>
 <meta name="description" content="Escolha a câmera, a data e o horário para rever as gravações privadas salvas no seu Google Drive.">
-<script defer src="demo.js"></script>
-</head><body class="home">
-<header class="nav"><div class="site-head wrap"><a class="logo" href="index.html" aria-label="Sentinela Web, início"><svg viewBox="0 0 64 64" aria-hidden="true" fill="none"><circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="5" stroke-dasharray="36 6.41" stroke-dashoffset="-3.2"/><circle cx="32" cy="32" r="13" stroke="currentColor" stroke-width="8"/></svg>Sentinela <span>Web</span></a>
-<div class="header-links"><a href="#funciona">Como funciona</a><a href="privacidade.html">Privacidade</a><button class="theme-toggle icon" type="button" aria-label="Alternar tema"></button></div></div></header>
-
+<script defer src="demo.js?v=300"></script>
+</head><body class="home" id="top">
+<header class="nav"><div class="site-head wrap">
+ <a class="logo" href="index.html" aria-label="Sentinela, início"><img src="beiral/sentinela-escuro.svg" alt=""></a>
+ <nav class="header-links"><a href="#funciona">Como funciona</a><a href="privacidade.html">Privacidade</a><button class="theme-toggle icon" type="button" aria-label="Alternar tema"></button></nav>
+ <a class="glass-link" href="gravacoes.html">Abrir Sentinela Web ↗</a>
+</div></header>
 <main>
 <section class="hero" data-enter><div class="wrap">
- <div class="intro hero-text">
-  <h1>Reveja o dia<br> nas suas <em>câmeras.</em></h1>
-  <p>Escolha a câmera e o horário para assistir às gravações da sua casa direto do Google Drive.</p>
-  <div class="app-actions"><a class="action" href="gravacoes.html">Acessar gravações <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a><button type="button" class="install-app" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Instalar aplicativo</button></div>
-  <small><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Acesso exclusivo do proprietário</small>
+ <div class="intro">
+  <h1>Sua casa,<br> de perto.</h1>
+  <p>Acompanhe sua casa ao vivo na rede local ou reveja um momento pelo Google Drive.</p>
+  <div class="app-actions"><a class="action" href="gravacoes.html">Acessar gravações <span aria-hidden="true">→</span></a>
+   <a class="glass-link" href="#funciona">Como funciona ↓</a></div>
+ </div>
+ <a class="sample-link" href="#demo"><img alt="" width="76" height="46" src="patio.webp"><span>Ver demonstração<small>Pátio ao entardecer</small></span><span aria-hidden="true">▷</span></a>
+</div></section>
+<section id="funciona"><div class="wrap">
+ <h2>Da câmera até a sua tela</h2>
+ <div class="products">
+ <details open><summary>Sentinela Web</summary><p>Entre com a conta Google do gravador, escolha a câmera e o horário. Assista ao original ou use a prévia do Drive.</p>
+ <a href="gravacoes.html">Ver minhas gravações →</a></details>
+ <details><summary>Sentinela Connect</summary><p>Um celular Android guarda a última hora de gravação e envia blocos de dez minutos ao seu Drive. Para ver ao vivo, abra o painel na rede de casa.</p></details>
+ <details><summary>Sentinela TV</summary><p>Na Android TV, acompanhe duas câmeras na rede de casa ou escolha uma gravação pelo controle remoto.</p></details>
+ <button type="button" class="install-app" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Instalar aplicativo</button>
  </div>
  <div id="demo" data-enter>
    <div class="scene">
@@ -44,16 +57,6 @@
    <div class="ticks"><span>17:30</span><span>18:00</span><span>18:30</span><span>19:00</span></div>
  </div>
 </div></section>
-<section id="funciona"><div class="wrap">
-
- <div>
- <h2>Da câmera até a sua tela</h2>
- <div class="steps">
-  <article><h3>Gravações no Drive</h3><p>O Sentinela Connect mantém a última hora no aparelho e envia blocos de dez minutos para o seu Drive. A transmissão ao vivo fica na rede de casa.</p></article>
-  <article><h3>Reveja no Sentinela Web</h3><p>Entre com a conta Google do gravador. Escolha um horário para abrir o trecho original ou use a prévia do Drive.</p></article>
-  <article><h3>Câmeras na Android TV</h3><p>Com o Sentinela TV na rede de casa, acompanhe duas câmeras ao vivo ou reveja as gravações pelo controle remoto.</p></article>
- </div>
-<a class="action" href="gravacoes.html">Ver minhas gravações</a></div>
- <img loading="lazy" alt="Pátio fictício da demonstração ao entardecer" src="entardecer.webp">
- </div>
-<footer class="closing"><span>Sentinela Web</span><a href="privacidade.html">Privacidade</a><a href="gravacoes.html">Gravações</a></footer></section></main></body></html>
+<section class="privacy-band"><div class="wrap"><h2>Onde ficam<br> as imagens?</h2><p>A transmissão ao vivo fica na rede da sua casa. As gravações no Google Drive seguem as permissões da sua conta. Confira com quem a pasta está compartilhada.<br><a href="privacidade.html">Política de privacidade →</a></p></div></section>
+</main><footer class="closing"><span>Sentinela Web · Demonstração com imagens fictícias</span><a href="#top">Voltar ao início ↑</a></footer>
+</body></html>

@@ -1,11 +1,11 @@
 // Change this revision whenever the public app is released.
-const cacheName='sentinela-web-2.8.0';
+const cacheName='sentinela-web-3.0.0';
 const here=file=>new URL(file,self.registration.scope).href;
-const assets=['icon-192.png','icon-512.png','patio.webp','sem-conexao.html'].map(here);
+const assets=['beiral/any-192.png','beiral/any-512.png','beiral/NotoSans-Medium.ttf','sem-conexao.html'].map(here);
 // Only exact public URLs. Large decoders are stored on first use.
 const components=new Set([
-  'site.css?v=270','timeline.css?v=280','pwa.js?v=270','theme.js?v=260','demo.js',
-  'gravacoes.js?v=280','settings.js?v=280','exports.js?v=280','mobile.js?v=260','mobile.js?v=230',
+  'beiral/tokens.css','site.css?v=300','timeline.css?v=300','pwa.js?v=300','theme.js?v=300','demo.js?v=300',
+  'gravacoes.js?v=300','settings.js?v=280','exports.js?v=280','mobile.js?v=260','mobile.js?v=230',
   'calendar.js?v=220','timeline.js?v=220','player.js?v=240','media.js','playback.js',
   'trim-worker.js?v=251','matroska.js?v=251','libmedia/avplayer.js',
   'libmedia/aac.wasm','libmedia/hevc.wasm','libmedia/resample.wasm','libmedia/stretchpitch.wasm',
