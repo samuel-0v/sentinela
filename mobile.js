@@ -11,11 +11,45 @@ export function mobilePlayer(player,notify){
   const landscape=matchMedia('(orientation:landscape)');
   const touch=matchMedia('(pointer:coarse)');
   const expanded=()=>document.fullscreenElement===stage||stage.classList.contains('expanded');
-  let automatic=false;
+  let automatic=false,watcher,historyEntry=false;
+  // Native dialogs and real fullscreen have their own Android back handling.
+  // Only intercept a close while a player overlay is actually open.
+  function dismiss(){
+    if(!tray.hidden)panel(false);
+    else if(stage.classList.contains('expanded'))exit();
+  }
+  function backControl(){
+    const needed=!tray.hidden||stage.classList.contains('expanded');
+    if('CloseWatcher' in window){
+      if(!needed){watcher?.destroy();watcher=null}
+      else if(!watcher){
+        watcher=new CloseWatcher();
+        watcher.onclose=()=>{watcher=null;dismiss()};
+      }
+    }else if(needed&&!historyEntry){
+      history.pushState({...history.state,sentinelaExpanded:true},'');
+      historyEntry=true;
+    }else if(!needed&&historyEntry){
+      historyEntry=false;
+      if(history.state?.sentinelaExpanded)history.back();
+    }
+  }
+  window.addEventListener('pagehide',()=>{
+    historyEntry=false;
+    watcher?.destroy();
+    watcher=null;
+  });
+  window.addEventListener('popstate',()=>{
+    if(!historyEntry)return;
+    historyEntry=false;
+    dismiss();
+    backControl();
+  });
   function panel(open){
     tray.hidden=!open;
     stage.classList.toggle('withRail',open);
     tools.setAttribute('aria-expanded',String(open));
+    backControl();
     player.show();
   }
   function sync(){
@@ -23,7 +57,7 @@ export function mobilePlayer(player,notify){
     tools.hidden=!large;
     full.setAttribute('aria-label',large?'Sair da tela cheia':'Tela cheia');
     full.setAttribute('aria-pressed',String(large));
-    if(!large)panel(false);
+    if(!large)panel(false);else backControl();
     const parent=large?tray:dock;
     if(rail.parentElement!==parent)parent.append(rail);
     player.show();
@@ -46,9 +80,8 @@ export function mobilePlayer(player,notify){
   el('hideRail').onclick=()=>{panel(false);tools.focus()};
   document.addEventListener('fullscreenchange',sync);
   document.addEventListener('keydown',e=>{
-    if(e.key!=='Escape')return;
-    if(!tray.hidden)panel(false);
-    else if(stage.classList.contains('expanded'))exit();
+    if(e.key!=='Escape'||watcher||document.querySelector('dialog[open]'))return;
+    dismiss();
   });
   landscape.addEventListener('change',()=>{
     if(!landscape.matches){if(automatic)exit();return}

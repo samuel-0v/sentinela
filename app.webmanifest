@@ -1,9 +1,17 @@
 {
-  "name":"Sentinela Web", "short_name":"Sentinela", "lang":"pt-BR",
-  "start_url":"./gravacoes.html", "scope":"./", "display":"standalone",
-  "background_color":"#091822", "theme_color":"#091822",
-  "icons":[
-    {"src":"icon-192.png","sizes":"192x192","type":"image/png"},
-    {"src":"icon-512.png","sizes":"512x512","type":"image/png"}
+  "name": "Sentinela Web",
+  "short_name": "Sentinela",
+  "lang": "pt-BR",
+  "description": "Reveja as gravações privadas das suas câmeras no Google Drive.",
+  "start_url": "./gravacoes.html",
+  "scope": "./",
+  "related_applications": [{"platform":"webapp","url":"./app.webmanifest"}],
+  "display": "standalone",
+  "background_color": "#091822",
+  "theme_color": "#091822",
+  "icons": [
+    {"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
   ]
 }

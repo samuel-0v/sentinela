@@ -1,5 +1,5 @@
 import {recordingTools} from './exports.js?v=251';
-import {mobilePlayer} from './mobile.js?v=230';
+import {mobilePlayer} from './mobile.js?v=260';
 import { calendar, recordingDate } from './calendar.js?v=220';
 import { neighbour, receive } from './playback.js';
 import { RangeSource } from './media.js';
@@ -474,5 +474,3 @@ async function loadDay(reset=false,target,auto=false,cross=false,switching=false
     }
   };
   document.head.append(script);
-
-window.addEventListener('load',()=>el('splash').hidden=true);

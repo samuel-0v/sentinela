@@ -120,3 +120,35 @@ footer span{margin-right:auto}
 @media(max-width:920px){#funciona>div{grid-template-columns:1fr;gap:28px;padding:44px 0}#funciona img{max-height:32svh}}
 @media(max-width:640px){.wrap{width:92%}.sample-controls label{font-size:12px}}
 @media(max-width:365px){.sample-controls label{font-size:11px}}
+
+/* The install action stays outside the signed-in player. */
+.app-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.install-app{gap:8px;color:var(--accent);font-size:15px;min-height:48px;padding:0 12px}
+.install-app svg{width:19px;height:19px}
+.install-app:hover,.app-update button:hover{background:var(--tint)}
+.installed .install-app{display:none}
+.install-guide{margin:auto;width:min(92%,420px);max-height:88dvh;padding:24px;border:1px solid var(--line);background:var(--raised);color:var(--ink);border-radius:22px;box-shadow:0 20px 70px #041a2450}
+.install-guide::backdrop{background:#00131eb0}
+.install-guide form{float:right}
+.install-guide .icon{font-size:27px}
+.install-guide img{border-radius:15px}
+.install-guide h2{font-size:24px;letter-spacing:-.035em;margin:10px 0 6px}
+.install-guide p,.install-guide ol{margin:0 0 18px;color:var(--soft);font-size:15px;line-height:1.55}
+.install-guide details{border-top:1px solid var(--line)}
+.install-guide summary{padding:13px 0;cursor:pointer;font-weight:650}
+.install-guide details[open] summary{color:var(--accent)}
+.install-guide ol{padding-left:22px}
+.install-guide li+li{margin-top:8px}
+.install-guide li::marker{color:var(--accent);font-weight:650}
+.app-update{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 8px;background:var(--raised);border:1px solid var(--line);border-radius:14px;padding:6px 12px;font-size:14px;width:fit-content;max-width:92vw;margin:16px auto}
+body>.app-update{position:fixed;bottom:max(8px,env(safe-area-inset-bottom));margin:0;left:50%;transform:translateX(-50%);z-index:10;box-shadow:0 6px 24px #00182020}
+.app-update button,#gate .app-update button{width:auto;margin:0;color:var(--accent);padding:0 8px}
+.app-update button:last-child{color:var(--soft)}
+.installed header{padding-top:env(safe-area-inset-top)}
+.installed .library{padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+.installed .site-head{padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
+@media(max-width:640px){
+ .app-actions{justify-content:center;gap:4px}
+ .intro .app-actions+small{margin-top:0}
+ .install-guide{padding:20px}
+}

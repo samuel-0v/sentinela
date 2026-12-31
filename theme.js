@@ -13,6 +13,7 @@
   const apply = () => {
     const dark = choice === 'dark' || (choice !== 'light' && media.matches);
     root.classList.toggle('dark', dark);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content',dark?'#091822':'#f7faf9');
     const button = document.querySelector('.theme-toggle');
     if (button) {
       button.innerHTML = icons[dark ? 'dark' : 'light'];
@@ -33,7 +34,3 @@
     apply();
   });
 })();
-
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
-}

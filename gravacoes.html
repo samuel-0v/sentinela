@@ -8,16 +8,20 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#091822">
 <meta name="referrer" content="strict-origin">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sentinela">
+<meta name="mobile-web-app-capable" content="yes">
+<script defer src="pwa.js?v=260"></script>
 <link rel="manifest" href="app.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="site.css?v=20">
-<script defer src="theme.js?v=20"></script>
+<link rel="stylesheet" href="site.css?v=260">
+<script defer src="theme.js?v=260"></script>
 <title>Gravações · Sentinela Web</title>
-<link rel="stylesheet" href="timeline.css?v=251">
-<script type="module" src="gravacoes.js?v=251"></script>
+<link rel="stylesheet" href="timeline.css?v=260">
+<script type="module" src="gravacoes.js?v=260"></script>
 </head><body class="recordings">
-<div id="splash" aria-hidden="true"><img width="96" height="96" alt="" src="icon-192.png">Sentinela Web</div>
+<div id="splash" aria-hidden="true"><img width="96" height="96" alt="" src="icon-192.png"><span>Sentinela <b>Web</b></span></div>
 <header><div class="site-head"><a class="logo" href="index.html" aria-label="Sentinela Web, início"><svg viewBox="0 0 64 64" aria-hidden="true" fill="none"><circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="5" stroke-dasharray="36 6.41" stroke-dashoffset="-3.2"/><circle cx="32" cy="32" r="13" stroke="currentColor" stroke-width="8"/></svg>Sentinela <span>Web</span></a>
 <nav class="header-links"><a href="privacidade.html">Privacidade</a><button class="theme-toggle icon" type="button" aria-label="Alternar tema"></button><button id="exit" class="icon" hidden aria-label="Sair da conta"><svg viewBox="0 0 24 24"><path d="M10 3H4v18h6m-1-9h12m-5-5 5 5-5 5"/></svg></button></nav></div></header>
 
@@ -27,6 +31,7 @@
   <button id="login" class="action" disabled>Continuar com Google</button>
   <button id="switch" disabled>Escolher outra conta</button>
   <p id="loginStatus" role="status">Preparando acesso…</p>
+  <button type="button" class="install-app" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Instalar aplicativo</button>
  </div>
  <div id="archive" hidden>
   <div class="filters">

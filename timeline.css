@@ -243,3 +243,8 @@ aside h2{font-size:21px;letter-spacing:-.03em}
 #recordTool .cutWarning button{width:100%}
 #recordTool .cutWarning button:first-of-type{background:var(--tint);color:var(--accent)}
 #recordTool .cutWarning .action{padding-inline:6px}
+
+.installed #splash:not([hidden]){display:flex;position:fixed;inset:0;z-index:30;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:#091822;color:#f3fbfd;font-size:26px;letter-spacing:-1px;font-weight:710}
+#splash b{font-weight:480;color:#67e2cd}
+#gate #loginStatus:empty{margin:0}
+#gate button.install-app{border-top:1px solid var(--line);border-radius:0;margin:6px auto 0;padding-top:6px}
